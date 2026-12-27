@@ -1,0 +1,53 @@
+.roomStage{position:relative;isolation:isolate;flex:1;min-height:0;overflow:hidden;color:#67452e;background:radial-gradient(ellipse at 52% 47%,#fff3d4 14%,#f7ddbd 60%,#deb38c 108%);animation:enter-room .68s both}
+.roomStage:before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 39% 11% at 50% 79%,#84523d52,transparent),repeating-linear-gradient(1deg,#fff2 0px,transparent 1px,transparent 5px)}
+@keyframes enter-room{from{opacity:.01}to{opacity:1}}
+.roomHead,.roomTools,.anchors,.bench,.setview{position:absolute;inset:0;pointer-events:none}
+.floorplan{display:block;width:100%;height:100%;touch-action:none;pointer-events:auto;cursor:grab}
+.floorplan:active{cursor:grabbing}
+.roomHead{bottom:auto;display:flex;align-items:center;justify-content:space-between;padding:18px 24px;z-index:5}
+.roomHead>div{display:flex;gap:12px}.roomHead button,.roomTools button,.anchors button{pointer-events:auto}
+.roomHead h1{position:absolute;left:50%;top:17px;transform:translateX(-50%) rotate(-1.3deg);font-size:22px;letter-spacing:.1em;white-space:nowrap;background:repeating-linear-gradient(-4deg,#b4683510 0 1px,transparent 1px 6px),linear-gradient(#ffe7b3,#ffd599 75%,#fac589);border:3px solid #fdf0ce;box-shadow:0 4px 0 #d39553,0 8px 11px #6f361433;text-shadow:0 2px #fff7d7;padding:9px 36px 7px;border-radius:14px 19px 15px 16px}
+.roomHead h1:before,.roomHead h1:after{content:'';position:absolute;top:42%;width:6px;height:6px;border-radius:50%;background:#b37647;box-shadow:0 2px #fff7d5;left:12px}.roomHead h1:after{left:auto;right:12px}
+.roomHead .btn,.roomBar .btn{font-weight:750;box-shadow:0 3px var(--bottom),0 6px 12px #61371d38}
+.roomBar,.jobpic,.roomBar .meter,.safety{display:flex;align-items:center;justify-content:center;gap:12px}
+.roomTools{top:auto;bottom:max(23px,env(safe-area-inset-bottom));z-index:4}
+.roomTools[hidden],.anchors[hidden],.roomSheet[hidden]{display:none}
+.roomBar .btn{min-height:49px;font-size:16px;min-width:106px;border-radius:25px}
+.roomBar .primary,.roomBar .mint{min-height:54px;font-size:18px;padding:0 23px;border:3px solid #fff8e5;border-radius:30px}
+.roomBar .primary{--front:linear-gradient(#ff9d56,#ed6c36);--bottom:#bb5724}
+.jobpic,.roomBar .meter,.safety{border-radius:30px;background:#fffaf0f7;box-shadow:0 4px 9px #62380e38;padding:5px 20px 5px 9px;width:max-content}
+.jobpic img{width:45px;height:45px;object-fit:contain}.jobpic b,.jobpic small{display:block;max-width:150px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}.jobpic small{font-size:13px;color:#af6840}
+.safety{margin:0 auto 8px;color:#83482c;font-size:13px;padding:6px 15px;gap:5px}
+.roomBar .meter{padding:12px 20px;gap:15px}.roomBar progress{width:160px;accent-color:#38ae8a}
+.placeTag{display:flex;gap:6px;align-items:center;position:absolute;transform:translate(-50%,calc(-100% - 12px));white-space:nowrap;z-index:2;font-size:14px;line-height:1.1;font-weight:800;color:#603b27;background:#fff9ec;border:2px solid #fff;padding:4px 12px 4px 5px;border-radius:22px;filter:drop-shadow(0 3px 0 #cc9567) drop-shadow(0 5px 6px #4d2c1840);transition:scale .18s;transform-origin:0 0}
+.placeTag:after{position:absolute;content:'';left:calc(50% - 8px);bottom:-10px;width:16px;height:10px;background:#fff9ef;clip-path:polygon(0 0,100% 0,50% 100%)}
+.placeTag:hover{scale:1.055}
+.placeTag i{background:#54b298;color:white;border-radius:50%;width:25px;height:25px;display:grid;place-items:center}
+.placeTag[data-place=run] i,.placeTag[data-place=supply] i,.placeTag[data-place=draw] i{background:#f47748}
+.roomSheet{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:#3f24194d;backdrop-filter:blur(3px)}
+.sheetCard{width:min(1190px,93%);height:min(880px,88%);display:flex;flex-direction:column;background:#fff5de;border:4px solid #fff9ed;box-shadow:0 7px #dfad79,0 16px 80px #55240057;border-radius:32px;overflow:hidden;animation:pull-drawer .32s both}
+.sheetCard>header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;font-size:19px;background:#ffebc8}
+.sheetBody{position:relative;min-height:0;overflow:auto;flex:1}.sheetBody>.sp-shop{height:100%}
+@keyframes pull-drawer{from{opacity:0;transform:translateY(38px) scale(.94)}to{opacity:1;transform:none}}
+@media(max-width:800px),(max-height:550px){
+.roomHead{padding:10px 12px}.roomHead .btn{padding:0 10px;min-height:36px;height:36px}.roomHead>div{gap:7px}.roomHead .circle{min-width:36px;width:36px}.roomHead h1{top:10px;font-size:17px;padding:6px 22px}.roomHead h1:before{left:7px}.roomHead h1:after{left:auto;right:7px}
+.placeTag{gap:3px;font-size:12px;padding:3px 7px 3px 3px}.placeTag i{width:20px;height:20px}.placeTag svg{width:14px}
+.roomTools{bottom:max(12px,env(safe-area-inset-bottom))}.roomBar{gap:7px;flex-wrap:wrap}.roomBar .meter{padding:9px 14px;font-size:13px}.roomBar progress{width:77px}
+.roomBar .btn{min-height:39px;font-size:13px;min-width:auto;padding:0 11px;gap:4px}.roomBar .primary,.roomBar .mint{min-height:43px;font-size:14px;padding:0 14px}
+.roomBar svg{width:17px}.jobpic{font-size:12px;padding:4px 10px;gap:7px}.jobpic img{width:32px;height:32px}.jobpic small{font-size:11px}
+.sheetCard{width:98%;height:97%;border-radius:20px}.sheetCard>header{font-size:16px;padding:6px 14px 9px}}
+@media(max-width:540px){.roomHead .volume{display:none}.roomHead>button span{display:none}.roomBar:has(.jobpic){max-width:338px;margin:auto}.jobpic{order:-1;min-width:66%;margin:0 19px 4px}.roomHead h1{top:16px}.roomTools{bottom:max(28px,env(safe-area-inset-bottom))}}
+@media(max-width:370px){.roomBar .btn{padding:0 9px}.roomBar .btn svg{display:none}}
+@media(max-height:480px){.placeTag{padding:2px 6px}.placeTag i{display:none}.roomTools .safety{position:absolute;bottom:0;left:7px;max-width:160px;font-size:11px}.roomHead h1{font-size:15px}}
+.shapeLine{display:flex;gap:8px}.moveTip{background:var(--cream);border:2px solid white;padding:10px 16px;border-radius:30px;font-size:14px}
+@media(max-width:540px){.moveTip{margin:0 25px}.shapeLine .btn{font-size:12px;padding:0 12px}.roomBar:has(.shapeLine){gap:10px}.shapeLine{justify-content:center}}
+.placeTag[hidden],.movingIn :is(.roomHead,.anchors,.roomTools,.orbit),.roomStage:not(.movingIn) .doorSkip,.occupied .orbit,.roomStage:has(.roomSheet:not([hidden])) .orbit{display:none}
+.doorSkip{position:absolute;z-index:6;bottom:5%;right:3%}
+.orbit{position:absolute;left:23px;bottom:25px;display:flex;align-items:center;background:#fff9ecf5;border:2px solid #fff;border-radius:24px;box-shadow:0 3px #ce9161,0 5px 12px #61371d40;z-index:5;overflow:hidden}
+.orbit button{color:#846344;height:41px;min-width:36px;font-size:14px;display:grid;place-items:center;font-weight:bold}.orbit button:nth-child(2){color:#36968d}
+.orbit button:hover{background:#ffebc5}
+.placeTag[data-place^=float] i{background:#a476d9}
+.starter .sheetCard{height:auto;max-height:85%;width:min(94%,610px)}.starter .sheetBody{text-align:center;padding:18px 10px 26px}.starter .sheetBody>div{display:flex;justify-content:center;gap:4%;margin:22px 0}.starter .sheetBody>div button{display:grid;gap:10px;width:26%;font-weight:bold}.starter img{width:100%;background:#fff9ed;border-radius:20%;box-shadow:0 4px #dfb783}
+@media(max-width:985px){.orbit{bottom:112px;left:12px}.orbit button{min-width:32px;height:35px;font-size:12px}.orbit svg{width:18px}}
+@media(max-width:540px){.orbit{bottom:161px}.roomStage .roomBar{gap:6px}.roomBar:has([data-room=auto]) .btn{padding:0 10px}}
+@media(max-height:480px){.orbit{bottom:68px}}

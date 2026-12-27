@@ -1,0 +1,36 @@
+.pv-shade{position:fixed;inset:0;z-index:11000;display:grid;place-items:center;background:#42271775;backdrop-filter:blur(8px);padding:clamp(8px,3vmin,26px);overscroll-behavior:contain}
+.pv-sheet{width:min(100%,790px);height:min(100%,830px);max-height:100%;min-height:0;display:flex;flex-direction:column;padding:clamp(13px,2.4vmin,23px);gap:15px;background:var(--cream);border:3px solid #fffdf5;border-radius:33px;box-shadow:0 5px 0 #debe9e,0 30px 70px #46220c47;color:var(--ink);overflow:auto}
+.pv-sheet header,.pv-controls,.pv-tools,.pv-modes,.pv-modes button{display:flex;align-items:center;gap:9px}
+.pv-sheet header,.pv-controls{justify-content:space-between}
+.pv-sheet header>div{min-width:0}
+.pv-sheet header>.btn{flex-shrink:0}
+.pv-sheet h2{margin:0 0 3px;font-size:clamp(19px,3vw,26px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-sheet small,.pv-hint{font-weight:700;color:#8a6a54;font-size:13px}
+.pv-stage{flex:1;position:relative;min-height:140px;overflow:hidden;touch-action:none;cursor:grab;user-select:none;isolation:isolate;background-color:#f3ead3;background-image:radial-gradient(#fff8ef 1.5px,transparent 1.7px),radial-gradient(ellipse at center,#fffaf0,#f5e6cf);background-size:17px 17px,cover;border-radius:24px;box-shadow:inset 0 2px 9px #704c2414}
+.pv-stage:active{cursor:grabbing}
+.pv-stage canvas,.pv-flat,.pv-flat img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.pv-stage canvas,.pv-flat img{filter:drop-shadow(0 9px 6px #733c212b)}
+.pv-flat img{inset:6%;width:88%;height:88%}
+.pv-stage [hidden]{display:none!important}
+.pv-zoom{position:absolute;bottom:12px;right:12px;background:#fffdf5da;color:#89644c;pointer-events:none;padding:6px 11px;font-size:12px;line-height:1;border-radius:20px;font-variant-numeric:tabular-nums}
+.pv-modes{gap:2px;padding:4px;border-radius:25px;background:#efdeca;box-shadow:inset 0 1px 3px #8053331c}
+.pv-modes button{height:39px;justify-content:center;gap:6px;font-size:15px;color:#865e46;background:none;padding:0 19px;white-space:nowrap;border-radius:20px}
+.pv-modes button[aria-pressed=true]{background:#fffef8;color:#ca5946;box-shadow:0 2px 1px #cba88f}
+.pv-sheet button:disabled{opacity:.44;cursor:default}
+.pv-hint{text-align:center;line-height:1.45}
+@media(max-width:500px){
+  .pv-sheet{padding:12px;gap:12px;border-radius:26px;height:min(100%,670px)}
+  .pv-tools{gap:6px}
+  .pv-tools .btn.circle{width:37px;height:37px;padding:0}
+  .pv-modes button{font-size:13px;padding:0 9px;gap:4px;height:33px}
+  .pv-controls{gap:5px;flex-wrap:wrap}
+  .pv-hint{font-size:12px}
+}
+@media(max-height:500px){
+  .pv-sheet{gap:8px;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr;padding:9px 13px}
+  .pv-sheet header{grid-column:1/-1}
+  .pv-hint{display:none}
+  .pv-sheet small{display:none}
+  .pv-controls{align-self:center;flex-direction:column}
+  .pv-stage{min-height:100px}
+}

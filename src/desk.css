@@ -1,0 +1,60 @@
+/* 操作条浮在画布上，空白处可以直接点桌面。 */
+.dk-ui{position:absolute;inset:0;pointer-events:none;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 8px max(10px,env(safe-area-inset-bottom));color:#603922;gap:5px}
+.dk-control,.dk-tray{pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:5px;max-width:100%;border:2px solid #fffdf5;background:#fff8e9;box-shadow:0 3px 0 #e2b583,0 7px 14px #8a452342;padding:5px;border-radius:24px}
+.dk-ui button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;min-height:35px;line-height:1.1;padding:0 11px;border-radius:20px;color:#6e442b;font-size:14px;font-weight:800;transition:background .12s,transform .12s}
+.dk-ui button:active:not(:disabled){transform:scale(.95)}
+.dk-ui button:focus-visible{outline-offset:-2px}
+.dk-control [aria-pressed=true]{background:#ffddae;color:#a3491e}
+.dk-control [data-dk=send]{order:2;flex-direction:row-reverse;color:white;background:linear-gradient(#ff8b71,#f56356);box-shadow:0 2px 0 #d84d3b}
+.dk-control [data-dk=tools]{order:1;background:#d9f3e7;color:#247561}
+.dk-status{display:flex;flex-direction:column;padding:0 10px;border-inline:1px solid #ead0b1;line-height:1.25;text-align:center}
+.dk-status b{max-width:112px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.dk-status small{font-size:11px;color:#a36c44;white-space:nowrap}
+.dk-tray{width:min(754px,100%);padding:0 5px;gap:2px}
+.dk-tray .dk-prev,.dk-tray .dk-next{background:#f9e7cc;width:32px;padding:0;min-height:32px}
+.dk-palette{display:flex;flex:1;min-width:0;gap:2px;overflow:auto hidden;overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:none;padding:4px;align-items:center}
+.dk-palette::-webkit-scrollbar{display:none}
+.dk-palette .dk-bead{position:relative;width:38px;height:38px;min-height:38px;padding:0;touch-action:pan-x}
+.dk-bead::before{content:"";position:absolute;inset:3px;border-radius:50%;background:radial-gradient(circle at 30% 20%,#fff7,transparent 34%),var(--dk-color);box-shadow:inset 0 -3px 2px #5b260f38,inset 1px 2px 1px #fff6,0 1px 2px #6c3e2055}
+.dk-bead::after{content:"";width:11px;height:11px;border-radius:50%;background:linear-gradient(#56301670,#7a3a1229),var(--dk-color);box-shadow:inset 0 2px 2px #451f1a40,0 1px 1px #fff8;position:absolute}
+.dk-bead[aria-pressed=true]{box-shadow:0 0 0 2px #683e2e;background:#fff}
+@media (hover:hover){
+  .dk-control button:hover:not(:disabled){filter:brightness(.95);background-color:#ffebcd}
+  .dk-palette .dk-bead:hover::before{inset:1.5px}
+}
+@media (max-width:810px){
+  .dk-status{display:none}
+  .dk-ui .dk-control button{padding:0 8px;font-size:13px}
+}
+@media (max-width:620px){
+  .dk-control{gap:2px;width:100%;justify-content:space-between;border-radius:20px}
+  .dk-ui .dk-control button{padding:0 5px;font-size:12px;gap:2px;min-height:39px;flex:1;flex-direction:column}
+  .dk-control [data-dk=tools],.dk-control [data-dk=send],.dk-control [data-dk=exit]{flex:1.5!important;border-radius:14px}
+  .dk-ui .dk-control svg{width:18px;height:18px}
+}
+@media (max-width:355px){
+  .dk-ui .dk-control button{padding:0 3px;font-size:11px}
+}
+/* 矮屏横持时把工具和颜色放在桌子两侧，留出整块拼豆板。 */
+@media (max-height:640px) and (min-aspect-ratio:1/1),(max-height:580px) and (min-aspect-ratio:4/5){
+  .dk-ui{flex-direction:row;justify-content:space-between;padding:65px max(9px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left))}
+  .dk-control,.dk-tray{flex-direction:column;width:auto;max-height:100%;border-radius:20px}
+  .dk-status{display:none}
+  .dk-ui .dk-control{gap:5px;justify-content:flex-start;overflow:auto;scrollbar-width:none}
+  .dk-ui .dk-control button{width:100%;padding:8px;flex-direction:row;flex:none!important;min-height:34px;font-size:13px;border-radius:15px}
+  .dk-ui .dk-control [data-dk=send]{flex-direction:row-reverse}
+  .dk-tray{padding:5px 0;height:min(480px,100%)}
+  .dk-prev,.dk-next{rotate:90deg}
+  .dk-palette{flex-direction:column;min-height:0;overflow:hidden auto}
+  .dk-palette,.dk-palette .dk-bead{touch-action:pan-y}
+}
+/* 接近正方形的小窗只保留一窄列工具，避免压到最外圈豆子。 */
+@media (max-height:580px) and (min-aspect-ratio:4/5) and (max-aspect-ratio:13/10){
+  .dk-ui{padding-inline:4px}
+  .dk-ui .dk-control button{flex-direction:column!important;font-size:11px;gap:1px;padding:2px}
+  .dk-ui .dk-control svg{height:16px;width:16px}
+}
+@media (max-width:410px) and (max-height:580px) and (min-aspect-ratio:4/5){
+  .dk-ui .dk-control button{width:32px}
+  .dk-ui .dk-control span{display:none}
+}

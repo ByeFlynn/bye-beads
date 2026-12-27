@@ -1,0 +1,232 @@
+/* 奶油色柜台和条纹雨棚，移动端把补给单放在货架前面。 */
+.sp-shop{
+  width:min(100%,1250px);height:100%;max-height:930px;min-height:470px;
+  margin:0 auto;padding:clamp(16px,2.25vw,34px);display:grid;
+  grid-template-columns:clamp(294px,30%,380px) minmax(0,1fr);gap:clamp(16px,2vw,27px);
+  align-items:center;color:var(--ink);
+}
+.sp-shop button{font-weight:800;line-height:1.3}
+.sp-order,.sp-shelves{
+  min-width:0;background:#fffdf6;border:4px solid #fffef8;border-radius:32px;
+  box-shadow:0 6px #e4c89b72,0 12px 27px #9b612116;
+}
+.sp-order{
+  position:relative;padding:clamp(15px,1.65vw,23px);display:flex;flex-direction:column;gap:18px;
+  max-height:100%;overflow-y:auto;scrollbar-width:thin;
+  background:linear-gradient(155deg,#fffdf7 40%,#fff4db);
+}
+.sp-order-top{min-width:0;display:flex;align-items:center;gap:14px}
+.sp-order-top img{
+  width:82px;height:82px;object-fit:contain;flex-shrink:0;
+  background:#fcead0;border-radius:20px;padding:4px;
+}
+.sp-order-top:has(.sp-van){flex-direction:column;gap:8px}
+.sp-van{width:min(100%,165px);height:auto;display:block;flex:none;transform:rotate(-3deg)}
+.sp-order-top:has(.sp-van) .sp-title{text-align:center}
+.sp-title{min-width:0}
+.sp-title strong,.sp-title small{display:block}
+.sp-title strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:20px;font-weight:900}
+.sp-title small{color:var(--muted);margin-top:5px;font-size:13px}
+.sp-demand{padding-top:14px;border-top:2px dashed #ebd7b8}
+.sp-stock-msg{
+  display:flex;align-items:center;gap:8px;color:#2d907d;line-height:1.45;
+  font-weight:900;font-size:16px;
+}
+.sp-stock-msg.sp-missing{color:#dc674e}
+.sp-pills{display:flex;gap:7px;flex-wrap:wrap;overflow:auto;max-height:177px;margin-top:11px;scrollbar-width:thin}
+.sp-pills>span{display:inline-flex;gap:6px;align-items:center;background:#ffefd8;min-width:0;flex:none;
+  border-radius:20px;padding:5px 10px 7px 7px;color:#906145;white-space:nowrap;font-size:12px}
+.sp-bean{
+  --sp-size:43px;
+  position:relative;width:var(--sp-size);height:calc(var(--sp-size)*.84);flex:none;
+  display:inline-block;vertical-align:middle;border-radius:50%;
+  background:radial-gradient(ellipse 22% 15% at 31% 21%,#fff9,transparent),
+    radial-gradient(ellipse 103% 100% at 43% 13%,#fffa 0%,#fff1 40%,transparent 69%,#67324037 100%),
+    var(--sp-color);
+  box-shadow:inset 0 0 0 1px #664c4120,inset 0 1px 2px #fff7,
+    0 calc(var(--sp-size)*.128) color-mix(in srgb,var(--sp-color),#5f3319 22%),
+    0 calc(var(--sp-size)*.18) calc(var(--sp-size)*.105) #78471e3a;
+}
+.sp-bean::after{
+  position:absolute;inset:29% 30%;content:"";border-radius:50%;
+  background:linear-gradient(#31203a87,#56353133),var(--sp-color);
+  box-shadow:inset 0 2px 3px #260d2540,0 1px 1px #ffffffb3;
+}
+.sp-pills .sp-bean{--sp-size:20px}
+.sp-invite{
+  background:#e4f4da;border-radius:19px;padding:14px 16px;
+  text-align:center;line-height:1.55;color:#3c8263;
+}
+.sp-invite small{display:none}
+.sp-invite strong{font-size:16px}
+.sp-invite p{font-size:13px;margin-top:4px}
+.sp-action{display:flex;gap:9px}
+.sp-action .btn{min-width:0;padding:0 13px;font-size:15px;gap:6px}
+.sp-action .primary{flex:1}
+.sp-library{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  color:#98613e;min-height:31px;font-size:15px;
+}
+.sp-library svg:last-child{width:15px}
+.sp-shelves{
+  position:relative;display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden;
+  background:linear-gradient(#fff0d4 0%,#fff8e8 34%,#fff4de);
+}
+.sp-awning{
+  pointer-events:none;display:flex;flex:none;height:37px;
+  margin:-2px -4px 13px;filter:drop-shadow(0 5px 0 #b86b3935);
+}
+.sp-awning i{
+  flex:1;background:linear-gradient(#ff8e7e,#fc7765 78%,#e96b5b);
+  border-radius:0 0 48% 48%;border-bottom:3px solid #e17064;box-shadow:inset 0 5px 7px #ffffff36;
+}
+.sp-awning i:nth-child(even){background:#fffcef;border-bottom-color:#f2dabe}
+.sp-tabs,.sp-overview,.sp-list{padding-inline:clamp(12px,2vw,24px)}
+.sp-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sp-tabs button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  color:#95694f;border:2px solid #f3d5aa;background:#fffdf3;
+  min-height:43px;border-radius:18px;box-shadow:0 3px #ecd0aa;font-size:15px;
+}
+.sp-tabs button[aria-pressed=true]{background:linear-gradient(#66d5b5,#43b89e);border-color:#5ac7aa;color:white;box-shadow:0 3px #2a9780}
+.sp-overview{
+  min-height:54px;display:flex;align-items:center;justify-content:space-between;
+  gap:9px;color:var(--muted);font-size:13px;flex-wrap:wrap;padding-block:12px;
+}
+.sp-overview strong{color:var(--ink);font-size:16px}
+.sp-filters{display:flex;gap:5px;flex-wrap:wrap}
+.sp-filters button{padding:6px 10px;border-radius:15px;font-size:13px}
+.sp-filters button[aria-pressed=true]{color:#c05339;background:#ffdbc3}
+.sp-list{flex:1;min-height:0;overflow:auto;scrollbar-color:#dfbf90 transparent;scrollbar-width:thin;
+  padding-bottom:20px;padding-top:5px;overscroll-behavior:contain}
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));column-gap:11px;row-gap:17px}
+.sp-card{
+  min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:#fffef8;border-radius:22px;padding:20px 5px 10px;line-height:1.25;
+  border:2px solid #ffe3b8;box-shadow:0 4px #edce9e,0 7px 9px #b8884921;
+  transition:transform .14s,border-color .14s;
+}
+.sp-card strong{font-size:14px;font-weight:850;white-space:nowrap;margin:12px 0 2px}
+.sp-card small{font-size:12px;color:var(--muted);font-weight:600;overflow-wrap:anywhere;max-width:100%}
+.sp-card em{
+  position:absolute;right:-3px;top:-5px;padding:3px 7px;color:white;
+  font-weight:800;font-size:11px;font-style:normal;border-radius:16px;
+  background:#ef705e;border:1px solid #fffceb;
+}
+.sp-card-low{border-color:#ffb997}
+.sp-add{
+  margin-top:7px;background:#dff5e9;color:#247d6a;min-width:65px;
+  line-height:1.3;padding:4px 6px;border-radius:20px;font-size:13px;font-weight:900;
+}
+.sp-parts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sp-part{padding-top:15px}
+.sp-accessory{width:min(90%,86px);height:auto;display:block;filter:drop-shadow(0 4px 0 #80522214)}
+.sp-part strong{margin-top:4px;font-size:15px}
+.sp-list h3{font-size:16px;line-height:1.4;margin:18px 0 12px}
+.sp-list h3:first-child{margin-top:0}
+.sp-empty{
+  min-height:100%;display:flex;flex-direction:column;justify-content:center;
+  align-items:center;gap:13px;text-align:center;font-size:17px;color:#80583e;
+}
+.sp-empty .sp-van{max-width:117px}
+.sp-timeline{
+  display:flex;flex-direction:column;gap:9px;list-style:none;margin:0;padding:0;
+}
+.sp-timeline li{
+  display:flex;gap:11px;align-items:flex-start;padding:12px 15px;
+  font-size:14px;line-height:1.65;overflow-wrap:anywhere;
+  border-radius:17px;background:#fffef7;border:1px solid #f1deb9;
+}
+.sp-timeline svg{color:var(--mint);margin-top:2px}
+.sp-collected .sp-bean,.sp-collected .sp-accessory{animation:sppop .35s ease-out}
+@keyframes sppop{50%{transform:translateY(-8px) rotate(8deg)}}
+@media(hover:hover){
+  .sp-shop button.sp-card:hover{transform:translateY(-3px);border-color:#7ed2b5}
+  .sp-library:hover,.sp-filters button:hover{color:#ec6852}
+}
+@media(max-width:985px){
+  .sp-shop{padding:14px 14px 19px;gap:15px;grid-template-columns:276px minmax(0,1fr)}
+  .sp-order{padding:14px;gap:15px}
+  .sp-action .btn{padding:0 8px;font-size:14px}
+  .sp-title strong{font-size:17px}
+  .sp-order-top img{width:64px;height:64px}
+  .sp-overview{min-height:46px;gap:3px;padding-block:9px}
+  .sp-overview span{font-size:12px}
+  .sp-filters button{font-size:12px;padding:6px 7px}
+  .sp-tabs{gap:5px}
+  .sp-tabs button{min-height:39px;font-size:14px}
+  .sp-grid{grid-template-columns:repeat(auto-fill,minmax(83px,1fr));gap:14px 8px}
+  .sp-parts{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:740px) and (min-height:520px),(max-width:595px){
+  .sp-shop{display:flex;flex-direction:column;align-items:stretch;padding:10px 12px 16px;gap:12px;min-height:520px}
+  .sp-order,.sp-shelves{border-radius:23px;border-width:3px}
+  .sp-order{
+    flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;
+    padding:10px 12px 13px;gap:7px 10px;overflow:visible;
+  }
+  .sp-order-top,.sp-order-top:has(.sp-van){flex-direction:row;gap:9px;grid-column:1;min-width:0}
+  .sp-order-top:has(.sp-van) .sp-title{text-align:left}
+  .sp-title strong{font-size:16px}
+  .sp-title small{font-size:12px;margin-top:2px;white-space:nowrap}
+  .sp-order-top img{width:47px;height:47px;border-radius:12px}
+  .sp-order-top .sp-van{width:62px}
+  .sp-demand{
+    grid-column:1/-1;display:flex;gap:8px;flex-wrap:nowrap;align-items:center;
+    border-top:0;padding:0;min-width:0;
+  }
+  .sp-stock-msg{font-size:12px;gap:4px;white-space:nowrap}
+  .sp-stock-msg svg{width:16px;height:16px}
+  .sp-invite{display:none}
+  .sp-pills{flex-wrap:nowrap;margin-top:0;gap:5px;scrollbar-width:none}
+  .sp-pills>span{padding:5px 8px 6px 6px;font-size:11px;gap:5px}
+  .sp-pills .sp-bean{--sp-size:16px}
+  .sp-action{grid-column:1/-1}
+  .sp-action .btn{font-size:14px;min-height:38px;padding:0 16px}
+  .sp-library{grid-column:2;grid-row:1;gap:4px;font-size:13px}
+  .sp-library svg:last-child{display:none}
+  .sp-shelves{flex:1;height:auto}
+  .sp-awning{height:22px;margin-bottom:11px}
+  .sp-tabs,.sp-list,.sp-overview{padding-inline:10px}
+  .sp-tabs button{min-height:36px;font-size:13px;gap:4px;border-radius:14px}
+  .sp-tabs svg{width:16px}
+  .sp-overview{min-height:41px;font-size:12px;padding-block:8px 4px}
+  .sp-overview strong{font-size:14px}
+  .sp-overview span{font-size:11px}
+  .sp-grid{grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:12px 8px}
+  .sp-parts{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sp-card{padding:16px 3px 9px;border-radius:17px}
+  .sp-card .sp-bean{--sp-size:34px}
+  .sp-card strong{margin-top:9px;font-size:13px}
+  .sp-card small{font-size:11px}
+  .sp-add{font-size:12px;min-width:52px}
+  .sp-empty .sp-van{max-width:88px}
+  .sp-empty strong{font-size:14px}
+  .sp-timeline li{font-size:13px}
+}
+@media(max-height:530px) and (min-width:596px){
+  .sp-shop{min-height:300px;grid-template-columns:255px minmax(0,1fr);padding:8px 10px 12px;gap:11px}
+  .sp-order,.sp-shelves{border-radius:21px}
+  .sp-order{gap:8px;padding:9px 10px}
+  .sp-order-top,.sp-order-top:has(.sp-van){gap:8px;flex-direction:row}
+  .sp-order-top .sp-van{width:69px}
+  .sp-order-top img{width:53px;height:53px}
+  .sp-invite{display:none}
+  .sp-demand{padding-top:7px}
+  .sp-pills{max-height:58px;margin-top:5px}
+  .sp-stock-msg{font-size:14px}
+  .sp-awning{height:17px;margin-bottom:8px}
+  .sp-tabs button{min-height:33px;font-size:13px;gap:4px}
+  .sp-tabs svg{width:15px}
+  .sp-library{font-size:13px}
+  .sp-action .btn{min-height:36px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  .sp-collected .sp-bean,.sp-collected .sp-accessory{animation:none}
+}
+
+.sp-list .sp-row-title{display:flex;align-items:center;gap:6px;font-size:14px;color:#a47451;margin:22px 0 12px}
+.sp-list .sp-row-title:first-child{margin-top:0}
+.sp-row-title::after{content:'';flex:1;margin-left:4px;height:1px;border-top:2px dashed #e9caa4}
+@media(max-width:985px){.sp-action .primary{font-size:13px;gap:4px;padding:0 6px}}
+@media(max-width:365px){.sp-action .btn{padding:0 9px;font-size:13px}.sp-action .primary svg{width:18px}}
