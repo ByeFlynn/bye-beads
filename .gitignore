@@ -1,0 +1,24 @@
+# 本地依赖、浏览器测试记录和编辑器文件
+node_modules/
+proof/
+proof3/
+test-results/
+playwright-report/
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
+*.log
+*.tmp
+*.zip
+*.mp4
+*.blend*
+__pycache__/
+*.pyc
+# 仅保留可直接离线打开的单文件版本
+/build/*
+!/build/拼豆乐园.html
+/clear.png
+/rear.png
+/sprites.png
