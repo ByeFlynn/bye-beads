@@ -8,7 +8,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const zones=[
   ['shop','shop','#ec9752',[-5.03,4.59,3.74],[-5.03,4.59,1.39],.115,.15],
   ['sorter','robot','#5097d6',[5.85,4.66,3.51],[5.86,4.66,1.38],.119,.146],
-  ['studio','pencil','#f46764',[-6.72,-4.65,4.38],[-6.5,-4.98,1.7],.109,.17],
+  ['studio','pencil','#f46764',[-7.38,-4.06,4.72],[-6.5,-4.98,1.7],.109,.17],
   ['press','flame','#e78846',[4.53,-5.68,3.95],[5.57,-5.88,1.37],.105,.145],
   ['plaza','flower','#43b58f',[0,1.52,1.45],[0,0,0],.084,.083]
 ]
@@ -127,10 +127,11 @@ export function mountIsland(root,api,{delivery}={}){
     if(flight<1&&!loading){
       // 首帧先绘出云海再启动飞行，加载素材花的时间不会吃掉开场。
       if(root.classList.contains('waking'))root.classList.remove('waking')
-      else flight=Math.min(1,flight+dt/4.4)
+      else flight=Math.min(1,flight+dt/4.8)
       const height=1-smooth(flight)
-      yaw=-19*height;pitch=31*height
-      aim(yaw,pitch,0,height);dirty=true
+      yaw=-15*height;pitch=38*height
+      const extraSpan=clamp(1.16*H/Math.max(1,W)-1.55,0,1.35)
+      aim(yaw,pitch,0,height,extraSpan);dirty=true
       if(flight>=1)landNow()
     }
     if(entry){
@@ -239,7 +240,7 @@ export function mountIsland(root,api,{delivery}={}){
   }
   // 从时光菜单里主动重看一次开场。
   function replay(){
-    reset();scale=1;dx=dy=0;flight=0;dirty=true
+    reset();scale=1;dx=dy=depth=0;flight=0;dirty=true
     root.classList.add('inClouds')
   }
   // 关闭路牌后可纯看沙盘，仍能点建筑和路面。

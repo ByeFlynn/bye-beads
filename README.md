@@ -6,6 +6,10 @@
 
 下载后，用支持 WebGL 2 的 Chrome 打开 `拼豆乐园.html` 即可游玩，无需安装或登录。已克隆仓库的玩家可以直接打开 `build/拼豆乐园.html`。
 
+开场从薄云上方俯瞰群岛，约 4.8 秒降到小岛。可点击「跳过开场」，也可以在「切换时光」里选「重看云海开场」。打开系统的减少动态效果选项后，游戏会直接进入全景，工坊外景的循环动作也会暂停。
+
+在岛上放大看，材料商店的彩盒会依次滑出，创作工坊的彩笔会在屋顶拼出彩虹。拼豆工坊的机械臂会逐颗放豆，热压机则会推入底板、合模再送出成品。这些外景演示不消耗背包材料，也不改变作品进度。
+
 ![云层散开后的小岛全景，四间工坊环绕彩虹广场](docs/island.jpg)
 
 ## 第一次玩，先拼一颗爱心
@@ -51,6 +55,7 @@ npm run build
 | src/millroom.js、src/hand.js、src/board.js | 拼豆工坊、热压间、手工放豆、续拼、自动接续和三维底板调整 |
 | src/toys.js、src/breeze.js | 人物步态、货车车轮与装卸、蝴蝶和水面 |
 | src/roam.js、src/clouds.js | 解压静态几何、深度判断、双向投影、实时光照与穿云过场 |
+| src/workshops.js | 复用岛屿网格的活动零件、机械臂关节、传送带和四座工坊的外景动效 |
 | src/editor.js、src/templates.js | 画板、导图、草稿本、内置图纸 |
 | src/shop.js、src/machines.js | 补给、拼豆校验、手动调整、虚拟热压 |
 | src/gallery.js、src/preview.js、src/export.js | 画廊、广场、立体预览、图纸和海报 |
@@ -93,10 +98,13 @@ npm run build
 
 ## 测试
 
-在仓库根目录执行。先运行 `npm install --no-save --package-lock=false playwright`。脚本使用 macOS 的 Google Chrome。换系统时可在测试脚本里指定本机 Chrome 路径。测试使用独立上下文。
+在仓库根目录执行。浏览器测试先运行 `npm install --no-save --package-lock=false playwright`。脚本使用独立上下文，默认使用 macOS 的 Google Chrome。在 Windows PowerShell 里可先设置 `$env:CHROME='C:\Program Files\Google\Chrome\Application\chrome.exe'`。
+
+若重新导出 `assets/isle.gz`，请同步检查 `src/workshops.js` 中的网格索引区间和关节位置。模型总量不匹配时会保留静态建筑。
 
 | 命令 | 用途 |
 | --- | --- |
+| node 测试/workshops-test.mjs | 校验实心网格拆分、四座工坊行程、机械臂关节和减少动态效果选项，无需浏览器 |
 | node 测试/flight-test.cjs | 云海开场、3D 环看、回正、重播、商店悬挂物和门厅 |
 | node 测试/walkthrough.cjs | 选图、改画与撤销、补料、换板、转自动、微调、热压到收藏 |
 | node 测试/walkthrough.cjs mobile | 在竖屏触控模拟环境走通创作与收藏 |

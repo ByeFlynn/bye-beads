@@ -1,6 +1,7 @@
 import {cloudPass} from './clouds.js'
 import {createToy} from './toys.js'
 import {createBreeze} from './breeze.js'
+import {createWorkshops} from './workshops.js'
 import * as T from 'three'
 import backImage from '../assets/rear.webp'
 import model from '../assets/isle.gz'
@@ -10,12 +11,13 @@ export function cameraSetup(){
   camera.up.set(0,0,1)
   const origin=new T.Vector3(.415,0,-.347)
   // 用角度控制视线，避免鼠标拖动时镜头翻转。
-  function aim(dx=0,dy=0,depth=0,altitude=0){
+  function aim(dx=0,dy=0,depth=0,altitude=0,extraSpan=0){
     const a=(5.8+dx)*Math.PI/180,b=(36.38+dy)*Math.PI/180
     // 距离与焦距联动。三维模式拉近镜位，前后景比例会随角度真实变化。
-    const distance=101.2-70*depth
-    camera.near=60-56*depth;camera.far=150
-    camera.fov=Math.atan((101.2*12/103)*(1+.30*altitude)/distance)*360/Math.PI
+    // 开场沿弧线升高机位，裁剪面随行。竖屏多留一些水面，四座工坊都能入画。
+    const rise=56*altitude,distance=101.2-70*depth+rise
+    camera.near=60-56*depth+rise;camera.far=150+rise
+    camera.fov=Math.atan((101.2*12/103)*(1+(.82+extraSpan)*altitude)/distance)*360/Math.PI
     camera.updateProjectionMatrix()
     camera.position.set(Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)).multiplyScalar(distance).add(origin)
     camera.lookAt(origin);camera.updateMatrixWorld()
@@ -78,14 +80,19 @@ export async function createRoam(canvas,still){
     const mesh=new T.Mesh(geo,mat)
     mesh.receiveShadow=true;mesh.castShadow=!i;scene.add(mesh)
   })
-  const sea=new T.Mesh(new T.PlaneGeometry(260,260),new T.MeshLambertMaterial({color:0x6ab1cb}))
-  sea.position.z=-.91;sea.receiveShadow=true
+  const workshops=createWorkshops(scene.children.find(m=>m.isMesh).geometry)
+  const sea=new T.Mesh(new T.PlaneGeometry(260,260).translate(0,0,-.91),new T.MeshLambertMaterial({color:0x6ab1cb}))
+  sea.receiveShadow=true
   scene.add(sea)
   // 为正、背面各保留一张深度图，避免把正门上的装饰投到房子背后。
   const baseCam=cameraSetup().camera,reverse=cameraSetup()
   reverse.aim(180)
   const glass=scene.children.find(o=>o.isMesh&&o.material.transparent)
-  const plain=new T.MeshBasicMaterial({side:T.DoubleSide})
+  // 深度沿用完整模型，红色通道记录活动零件的原像素，移开后露出真实背景。
+  const plain=new T.MeshBasicMaterial({side:T.DoubleSide,color:0})
+  const stencil=new T.Scene()
+  stencil.add(workshops.rig)
+  stencil.overrideMaterial=new T.MeshBasicMaterial({side:T.DoubleSide})
   scene.overrideMaterial=plain
   // 只记录可见的表面。深度和颜色共用同一视角，转到侧面时由实时光照补足。
   function record(cam,pixels,image){
@@ -93,6 +100,9 @@ export async function createRoam(canvas,still){
     const rt=new T.WebGLRenderTarget(w,h,{depthTexture:new T.DepthTexture(w,h),format:T.RedFormat})
     const transform=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
     renderer.setRenderTarget(rt);renderer.render(scene,cam)
+    renderer.autoClear=false
+    renderer.render(stencil,cam)
+    renderer.autoClear=true
     const map=new T.Texture(image)
     map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4)
     map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true
@@ -105,15 +115,17 @@ export async function createRoam(canvas,still){
   const front=record(baseCam,smaller?2016:2880,still)
   const rear=record(reverse.camera,smaller?1728:2400,back)
   renderer.setRenderTarget(null);scene.overrideMaterial=null;plain.dispose()
+  stencil.overrideMaterial.dispose()
   if(glass)glass.material.opacity=.22
-  const baked=front.map,projection={value:1}
-  for(const m of scene.children.filter(x=>x.isMesh)){
-    m.material.onBeforeCompile=shader=>{
+  const baked=front.map,projection={value:1},seaInk={value:1}
+  for(const material of [...scene.children.filter(x=>x.isMesh).map(x=>x.material),workshops.material]){
+    material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,{
-        face:projection,
+        face:projection,seaInk,
         frontMatrix:{value:front.transform},rearMatrix:{value:rear.transform},
         frontInk:{value:baked},rearInk:{value:rear.map},
-        frontZ:{value:front.rt.depthTexture},rearZ:{value:rear.rt.depthTexture}
+        frontZ:{value:front.rt.depthTexture},rearZ:{value:rear.rt.depthTexture},
+        frontCut:{value:front.rt.texture}
       })
       shader.vertexShader=`
       uniform mat4 frontMatrix,rearMatrix;
@@ -121,14 +133,14 @@ export async function createRoam(canvas,still){
       varying vec3 objectP;
       `+shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
-        objectP = (modelMatrix * vec4(transformed,1.)).xyz;
+        objectP = position;
         frontPos = frontMatrix*vec4(objectP,1.);
         rearPos = rearMatrix*vec4(objectP,1.);
       `)
       // 距离镜头烘焙区域太远就改用实时水纹，不让远海出现矩形色块。
       shader.fragmentShader=`
-        uniform float face;
-        uniform sampler2D frontInk,rearInk,frontZ,rearZ;
+        uniform float face,seaInk;
+        uniform sampler2D frontInk,rearInk,frontZ,rearZ,frontCut;
         varying vec4 frontPos,rearPos;
         varying vec3 objectP;
         float surfaceMask(vec3 p,sampler2D zmap){
@@ -144,14 +156,17 @@ export async function createRoam(canvas,still){
         vec3 r=rearPos.xyz/rearPos.w*.5+.5;
         float a=surfaceMask(f,frontZ)*(1.-smoothstep(.888,.952,f.y)),b=surfaceMask(r,rearZ);
         vec3 A=texture2D(frontInk,f.xy,-.42).rgb,B=texture2D(rearInk,r.xy,-.36).rgb;
-        if(abs(objectP.z+.91)<.001){
+        bool water=abs(objectP.z+.91)<.001;
+        if(water){
           vec2 st=objectP.xy;
+          float swell=sin(.68*st.y+sin(st.x*.56))+sin(.72*st.x-.41*st.y);
+          st+=.108*vec2(sin(st.y*2.7+st.x*1.98),cos(st.x*1.08-st.y*3.1))+.095*swell;
           float wave=sin(19.*st.y+4.*sin(1.27*st.x+1.3*st.y)+sin(st.x*6.));
           float sparkle=sin(10.2*st.y+1.9*st.x)*sin(3.*st.x+st.y*.7)+sin(st.y*12.4+st.x*1.7)+cos(st.x*7.8-st.y*8.4);
           float d=1.-smoothstep(11.,48.,length(st));
-          outgoingLight*=vec3(.74,.78,.84)*(.90+d*(.062*wave+.037*sparkle));
-          outgoingLight+=vec3(.53,.58,.62)*smoothstep(2.12,3.,sparkle+.42*wave)*d;
-          outgoingLight=mix(vec3(.46,.745,.838),outgoingLight,.31+.69*d);
+          outgoingLight*=vec3(.71,.75,.83)*(.90+d*(.064*wave+.038*sparkle+.048*swell));
+          outgoingLight+=vec3(.43,.49,.54)*smoothstep(2.12,3.,sparkle+.42*wave)*d;
+          outgoingLight=mix(vec3(.21,.49,.61),outgoingLight,.52+.48*d);
         }
         float fiber=fract(sin(dot(floor(objectP*115.),vec3(.127,.518,.413)))*4794.75)-.5;
         float plant=step(diffuseColor.r*.98,diffuseColor.g)*step(diffuseColor.b,diffuseColor.g);
@@ -159,26 +174,41 @@ export async function createRoam(canvas,still){
         float frontWeight=a*(.36+.64*face),rearWeight=b*(1.-.64*face);
         vec3 bakedLight=(A*frontWeight+B*rearWeight)/max(.00001,frontWeight+rearWeight);
         vec3 illuminated=mix(bakedLight,mix(B,A,face),a*b);
-        outgoingLight=mix(outgoingLight,illuminated,.925*min(1.,frontWeight+rearWeight));
+        float blend=.925*min(1.,frontWeight+rearWeight);
+        if(water)blend*=seaInk;
+        outgoingLight=mix(outgoingLight,illuminated,blend);
+        // 零件后面没有正面烘焙信息，机舱深处保留遮光，靠近炉口的内壁接收暖色反光。
+        float hidden=texture2D(frontCut,f.xy).r*smoothstep(.00055,.0015,f.z-texture2D(frontZ,f.xy).r);
+        if(hidden>0. && !water){
+          vec2 q=objectP.xy-vec2(5.549,-5.913);
+          float depth=dot(q,vec2(.454,.891));
+          float inside=(1.-smoothstep(1.25,1.75,length(q)))*max(smoothstep(.83,1.1,objectP.z),smoothstep(.13,.47,depth));
+          float heat=exp(-3.6*abs(objectP.z-1.24));
+          vec3 cabin=outgoingLight*vec3(.115,.081,.075)+vec3(.13,.035,.005)*heat;
+          cabin*=1.-.61*smoothstep(-.25,1.,depth);
+          outgoingLight=mix(outgoingLight,cabin,inside*hidden);
+          if(plant>.5 && objectP.y>0.)outgoingLight=mix(outgoingLight,vec3(.31,.285,.095)*(1.+.55*fiber),hidden*.78);
+        }
         #include <opaque_fragment>
       `)
     }
-    m.material.needsUpdate=true
+    material.needsUpdate=true
   }
   // 缓存静态场景的颜色和深度。小人在场景里行走时不必重画上百万个面。
   const plate=new T.WebGLRenderTarget(2,2,{depthTexture:new T.DepthTexture(2,2)})
   plate.texture.colorSpace=T.SRGBColorSpace
   const frameScene=new T.Scene(),viewCam=baseCam.clone()
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{stillMap:{value:baked},wall:{value:plate.texture},surface:{value:plate.depthTexture},area:{value:new T.Vector4()},baseMix:{value:1}},
+    uniforms:{stillMap:{value:baked},moving:{value:front.rt.texture},wall:{value:plate.texture},surface:{value:plate.depthTexture},area:{value:new T.Vector4()},baseMix:{value:1}},
     vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader:`varying vec2 v; uniform vec4 area;uniform sampler2D wall,surface,stillMap;uniform float baseMix;
+    fragmentShader:`varying vec2 v; uniform vec4 area;uniform sampler2D wall,surface,stillMap,moving;uniform float baseMix;
     void main(){
       vec2 p=v*area.zw+area.xy;
       vec3 clr=texture2D(wall,p).rgb;
       float e=min(min(p.x,1.-p.x),min(p.y,1.-p.y));
       float f=smoothstep(.0,.046,e)*(1.-smoothstep(.90,.966,p.y));
-      clr=mix(clr,texture2D(stillMap,p,-.55).rgb,f*baseMix);
+      float fixedPart=1.-smoothstep(.01,.48,texture2D(moving,p).r);
+      clr=mix(clr,texture2D(stillMap,p,-.55).rgb,f*baseMix*fixedPart);
       float edge=smoothstep(.33,.72,length((v-.5)*vec2(.88,1.05)));
       gl_FragColor=vec4(clr*(1.-.13*edge),1.);
       gl_FragDepth=texture2D(surface,p).r;
@@ -193,7 +223,7 @@ export async function createRoam(canvas,still){
   key.castShadow=true;key.shadow.mapSize.set(1024,1024)
   Object.assign(key.shadow.camera,{left:-13,right:13,top:12,bottom:-12,near:.25,far:38})
   key.shadow.normalBias=.017;key.shadow.bias=-.0003;key.shadow.radius=3
-  life.add(sky.clone(),key,key.target,garden.root)
+  life.add(sky.clone(),key,key.target,garden.root,workshops.rig,workshops.details)
   const catchLight=new T.Mesh(new T.PlaneGeometry(24,20),new T.ShadowMaterial({opacity:.215,color:0x573248,depthWrite:false}))
   catchLight.position.z=.074;catchLight.receiveShadow=true;life.add(catchLight)
   const contacts=toys.map((toy,i)=>{
@@ -225,6 +255,9 @@ export async function createRoam(canvas,still){
       plate.setSize(tw,tw*2/3)
       lastPose=pose;lastHigh=high
       projection.value=T.MathUtils.smoothstep(Math.cos(yaw*Math.PI/180),-.66,.66)
+      // 高空或偏离正背机位时以实时水面为主，消除树冠和桥在海面的投影残边。
+      const seaAngle=Math.hypot(pitch,Math.sin(yaw*Math.PI/180)*26,depth*9)
+      seaInk.value=1-T.MathUtils.smoothstep(seaAngle,.75,10)
       renderer.setRenderTarget(plate);renderer.clear()
       renderer.render(scene,camera)
       renderer.setRenderTarget(null)
@@ -242,6 +275,7 @@ export async function createRoam(canvas,still){
       contacts[i].position.set(x,y,z+.015);contacts[i].rotation.z=b.angle
     })
     garden.update(time,dt,theme)
+    workshops.update(time)
     renderer.clear()
     renderer.render(frameScene,viewCam)
     if(time-lastTime>1/30){renderer.shadowMap.needsUpdate=true;lastTime=time}
