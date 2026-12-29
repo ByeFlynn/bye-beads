@@ -1,3 +1,4 @@
+import parkImage from '../assets/park.webp'
 // 图纸、成品和海报只在当前设备的画布上生成。
 const FONT='"PingFang SC","Microsoft YaHei",sans-serif'
 const boardName={circle:'圆形',hex:'六边形',square:'方形'}
@@ -71,25 +72,60 @@ async function localImage(url) {
 }
 
 // 每种颜色只画一次豆子，再重复盖到网格的对应位置。
-function beadStamp(c,w) {
+export function beadStamp(c,w) {
   const k=paper(w,w), mid=w*.5
   const face=k.createLinearGradient(0,0,w,w)
-  face.addColorStop(0,'#fff9')
-  face.addColorStop(.4,'#fff1')
-  face.addColorStop(1,'#54160a28')
+  face.addColorStop(0,'#fffa')
+  face.addColorStop(.38,'#fff0')
+  face.addColorStop(.73,'#0000')
+  face.addColorStop(1,'#42160a3b')
   block(k,0,w*.06,w,w*.94,w*.3,c)
   block(k,0,w*.06,w,w*.94,w*.3,'#42160043')
   block(k,w*.009,0,w*.982,w*.916,w*.298,c)
   block(k,w*.009,0,w*.982,w*.916,w*.298,face)
   k.beginPath()
   k.arc(mid,w*.46,w*.15,0,Math.PI*2)
-  k.fillStyle='#35180a5e'
+  const hole=k.createLinearGradient(mid,w*.31,mid,w*.61)
+  hole.addColorStop(0,'#260e118c')
+  hole.addColorStop(.69,'#3b122054')
+  hole.addColorStop(1,'#fff8')
+  k.fillStyle=hole
   k.fill()
   k.globalCompositeOperation='destination-out'
   k.beginPath()
-  k.arc(mid,w*.499,w*.111,0,Math.PI*2)
+  k.fillStyle='black'
+  k.arc(mid,w*.499,w*.105,0,Math.PI*2)
   k.fill()
   return k.canvas
+}
+
+// 每格落在整数像素上，满板时仍保留每颗豆的内孔，空位透明。
+export async function saveBeadPNG(d,api) {
+  const {cols,rows,total,palette}=counts(d)
+  if(!total){api.toast('先放几颗豆子吧');return false}
+  const side=Math.max(cols,rows),step=Math.min(128,Math.floor(3840/side))
+  let ctx
+  try {
+    ctx=paper(cols*step,rows*step)
+    const stamps=new Map(palette.map(([id])=>[id,beadStamp(api.colors[id],step*2)]))
+    for(let y=0;y<rows;y++) {
+      for(let x=0;x<cols;x++) {
+        const stamp=stamps.get(d.grid[y][x])
+        if(stamp)ctx.drawImage(stamp,x*step,y*step,step,step)
+      }
+      if(cols*rows>12000&&y%60===59)await new Promise(resolve=>setTimeout(resolve,0))
+    }
+    const out=await new Promise(resolve=>ctx.canvas.toBlob(resolve,'image/png'))
+    if(!out)throw Error('生成图片失败')
+    download(out,safeName(d.name).slice(0,50)+'-'+cols+'×'+rows+'-拼豆.png')
+    api.toast('已生成 '+cols*step+' × '+rows*step+' 像素透明 PNG，请查看下载')
+    return true
+  } catch {
+    api.toast('保存失败，请检查浏览器的下载权限和可用空间')
+    return false
+  } finally {
+    if(ctx)ctx.canvas.width=0
+  }
 }
 
 // 成品图保留透明背景，装饰只画在外侧，不修改图案数据。
@@ -268,24 +304,24 @@ export async function printCharts(pages) {
 }
 
 // 把小岛、角色和作品合在同一张打卡明信片上。
-export async function makePoster(d,api,garden=false) {
+export async function makePoster(d,api,park=false) {
   const ctx=paper(1440,1170)
-  const [world,avatar,craft]=await Promise.all([localImage(api.islandImage),localImage(api.avatarImage),localImage(piecePNG(d,api,640))])
+  const [world,avatar,craft]=await Promise.all([localImage(park?parkImage:api.islandImage),localImage(api.avatarImage),localImage(piecePNG(d,api,640))])
   block(ctx,0,0,1440,1170,0,'#fff8e9')
   ctx.save()
   block(ctx,34,34,1372,812,42,'#c0ebda')
   ctx.clip()
   if(world) {
-    // 彩虹门和花园分别取景，人物的脚落在门前和花坛外侧的小路上。
-    const scale=Math.max(1372/world.width,812/world.height)*(garden?2.05:2.95)
-    ctx.drawImage(world,720-world.width*scale*(garden?.48:.526),garden?440-world.height*scale*.432:34,world.width*scale,world.height*scale)
+    // 水上乐园取全景，保留中央喷水台。拱门沿用原有的小岛取景。
+    const scale=Math.max(1372/world.width,812/world.height)*(park?1:2.95)
+    ctx.drawImage(world,720-world.width*scale*(park?.5:.526),park?440-world.height*scale*.5:34,world.width*scale,world.height*scale)
   }
   if(avatar) {
-    const h=421,w=h*avatar.width/avatar.height
+    const h=park?294:421,w=h*avatar.width/avatar.height
     ctx.shadowBlur=16
     ctx.shadowColor='#63361c50'
     ctx.shadowOffsetY=10
-    ctx.drawImage(avatar,(garden?610:671)-w/2,garden?421:299,w,h)
+    ctx.drawImage(avatar,(park?326:671)-w/2,park?439:299,w,h)
   }
   ctx.restore()
   block(ctx,74,69,256,73,36,'#fffaf1')
@@ -304,7 +340,7 @@ export async function makePoster(d,api,garden=false) {
   ctx.restore()
   text(ctx,(api.state.player||'小岛居民')+' 的拼豆日记',76,920,40,'#be6953',776)
   text(ctx,d.name,73,1000,70,'#4d3630',776)
-  text(ctx,(garden?'花园广场':'彩虹拱门')+'   ·   '+new Date().toLocaleDateString('zh-CN'),76,1093,31,'#886e5a',776)
+  text(ctx,(park?'水上乐园':'彩虹拱门')+'   ·   '+new Date().toLocaleDateString('zh-CN'),76,1093,31,'#886e5a',776)
   return ctx.canvas.toDataURL('image/png')
 }
 

@@ -16,10 +16,11 @@ export function lenses(cam,kit,shell,press){
   }
   // 门扇先开，镜头穿过门槛后再关。每次切换工作台，从当前镜头出发。
   function update({W,H,arrival,dt,yaw,look,zoom,view}){
-    const a=W/H, vfov=clamp(360/Math.PI*Math.atan(1.16/a),52,kit.floatItems?92:88)
+    const a=W/H
+    const vfov=press?clamp(360/Math.PI*Math.atan(1.24/a),75,115):clamp(360/Math.PI*Math.atan(1.16/a),52,kit.floatItems?92:88)
     const move=smooth((arrival-.50)/1.63)
     shell.update(arrival,dt,smooth((arrival-.23)/1.02)*(1-smooth((arrival-2.22)/.72)))
-    next.position.set(-1.13*Math.sin(yaw),mix(-7.23,-2.26-1.13*Math.cos(yaw),move),mix(2.05,2.55,move))
+    next.position.set(-1.13*Math.sin(yaw),mix(-7.23,-2.26-1.13*Math.cos(yaw),move),mix(2.05,press?2.81:2.55,move))
     const pitch=mix(-.059,look,move)
     point.set(Math.sin(yaw)*Math.cos(pitch),Math.cos(yaw)*Math.cos(pitch),-Math.sin(pitch))
     next.lookAt(point.add(next.position))
@@ -31,7 +32,7 @@ export function lenses(cam,kit,shell,press){
       const v=handView(W,H,kit.board)
       overhead(v.aim,v.distance,v.tilt,v.fov)
     }else if(view==='run'){
-      if(press)overhead([0,.07,1.8],3.63,.224,clamp(360/Math.PI*Math.atan(.71/a),61,102))
+      if(press)overhead([-.118,.036,1.86],3.439,.206,clamp(360/Math.PI*Math.atan(.79/a),65,113))
       else overhead([-.218,.32,1.48],4.12,.746,clamp(360/Math.PI*Math.atan(.62/a),58,100))
     }
     if(view!==prev){

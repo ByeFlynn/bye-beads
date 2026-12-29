@@ -1,4 +1,7 @@
 import './editor.css'
+import {mountPhoto, readPicture, referenceUrl} from './photo.js'
+import {drawPicture as contain} from './photo-palette.js'
+import {beadStamp, saveBeadPNG} from './export.js'
 import {templates as kits} from './templates.js'
 
 const tools = [['pencil','画笔'],['fill','填充'],['eraser','橡皮'],['eyedropper','取色'],['shapes','印章'],['image','底稿']]
@@ -12,7 +15,7 @@ const shapes=[
   ['星星',['...#...','..###..','#######','.#####.','..###..','.#...#.']],
   ['小花',['..###..','..###..','#######','###.###','#######','..###..','..###..']]
 ]
-const sizes=[12,16,24,32,48]
+const sizes=[12,16,24,32,48,64,96,120,180,240]
 const categoryNames=['全部','动物','植物','节日','字母','头像']
 
 // 只复制将要修改的网格，避免改到上一版或公共模板。
@@ -23,63 +26,9 @@ function blank(w,h) {return Array.from({length:h},()=>Array(w).fill(null))}
 
 // 图纸台和画板共用一套尺寸、颗数信息。
 function info(d) {
-  return d.grid[0].length+' × '+d.grid.length+'　'+d.grid.flat().filter(c=>c!=null).length+' 颗'
-}
-
-// 只解码本机静态图片，不把文件传到网络。
-async function readPicture(file) {
-  if(!file || file.size>15*1024*1024)throw Error('请选择 15 MB 以内的图片')
-  if(!/^image\/(jpeg|png|webp)$/i.test(file.type))throw Error('请选择 JPG、PNG 或 WebP 图片')
-  const src=URL.createObjectURL(file)
-  try {
-    const im=new Image()
-    im.src=src
-    await im.decode()
-    if(!im.naturalWidth || !im.naturalHeight)throw Error()
-    return im
-  }catch { throw Error('图片没能打开，换一张试试吧') }
-  finally { URL.revokeObjectURL(src) }
-}
-
-// 按原比例居中缩放，透明像素不铺豆，不拉伸原图。
-function contain(ctx,im,w,h) {
-  const ratio=Math.min(w/im.naturalWidth,h/im.naturalHeight)
-  const dw=im.naturalWidth*ratio, dh=im.naturalHeight*ratio
-  ctx.imageSmoothingEnabled=true
-  ctx.imageSmoothingQuality='high'
-  ctx.drawImage(im,(w-dw)/2,(h-dh)/2,dw,dh)
-}
-
-// 缩小底稿，限制存储体积，原始文件不会随草稿保存。
-function referenceUrl(im) {
-  const c=document.createElement('canvas')
-  const scale=Math.min(1,560/Math.max(im.naturalWidth,im.naturalHeight))
-  c.width=Math.max(1,Math.round(im.naturalWidth*scale))
-  c.height=Math.max(1,Math.round(im.naturalHeight*scale))
-  contain(c.getContext('2d'),im,c.width,c.height)
-  return c.toDataURL('image/webp',.83)
-}
-
-// 颜色按人眼对红绿蓝的敏感程度匹配到色卡里最接近的实色。
-function samplePhoto(im,w,h,colors) {
-  const c=document.createElement('canvas')
-  c.width=w;c.height=h
-  const ctx=c.getContext('2d')
-  contain(ctx,im,w,h)
-  const data=ctx.getImageData(0,0,w,h).data
-  const palette=colors.map(color=>color.slice(1).match(/../g).map(v=>parseInt(v,16)))
-  const grid=blank(w,h)
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const i=4*(y*w+x)
-    if(data[i+3]<100)continue
-    let best=Infinity
-    for(let k=0;k<palette.length;k++){
-      const [r,g,b]=palette[k]
-      const distance=2*(data[i]-r)**2+4*(data[i+1]-g)**2+3*(data[i+2]-b)**2
-      if(distance<best){best=distance;grid[y][x]=k}
-    }
-  }
-  return grid
+  let total=0
+  for(const row of d.grid)for(const id of row)if(id!=null)total++
+  return d.grid[0].length+' × '+d.grid.length+'　'+total+' 颗'
 }
 
 // 连续采样之间补齐格点，快速划过画板也不会断线。
@@ -92,12 +41,18 @@ function stroke(x,y,x2,y2,put) {
 function flood(grid,x,y,color,put) {
   const initial=grid[y][x]
   if(initial===color)return
-  const queue=[[x,y]]
-  for(let n=0;n<queue.length;n++){
-    const [a,b]=queue[n]
-    if(grid[b]?.[a]!==initial)continue
+  const width=grid[0].length
+  const queue=new Uint32Array(width*grid.length)
+  let tail=0
+  function add(a,b){
+    if(grid[b]?.[a]!==initial)return
     put(a,b)
-    queue.push([a+1,b],[a-1,b],[a,b-1],[a,b+1])
+    queue[tail++]=b*width+a
+  }
+  add(x,y)
+  for(let n=0;n<tail;n++){
+    const a=queue[n]%width,b=Math.floor(queue[n]/width)
+    add(a+1,b);add(a-1,b);add(a,b-1);add(a,b+1)
   }
 }
 
@@ -124,54 +79,34 @@ function popup(host,api,title,body) {
   return {el:shade,close}
 }
 
-// 新建和导入共用尺寸选择；导入时随尺寸实时换算拼豆预览。
-function startPattern(host,api,upload) {
-  const {el,close}=popup(host,api,upload?'图片变拼豆':'新建小画板',`
-    ${upload?`<input class="be-file" type="file" accept="image/png,image/jpeg,image/webp">
-    <button class="be-photo" type="button"><span>${api.icon('upload',32)}<strong>选一张图片</strong><small>仅在这台设备上处理</small></span></button>`:''}
+// 新建小画板和精细大图使用相同的尺寸限制。
+function startPattern(host,api) {
+  const {el,close}=popup(host,api,'新建画板',`
     <div class="be-presets">${sizes.map(n=>`<button class="be-pill" data-n="${n}">${n}×${n}</button>`).join('')}</div>
-    <div class="be-dims"><label>宽 <input type="number" min="8" max="48" value="${upload?32:16}" inputmode="numeric"></label><span>×</span><label>高 <input type="number" min="8" max="48" value="${upload?32:16}" inputmode="numeric"></label></div>
-    <p class="be-hint">每边可以放 8 到 48 颗豆子</p>
+    <div class="be-dims"><label>宽 <input type="number" min="8" max="240" value="16" inputmode="numeric"></label><span>×</span><label>高 <input type="number" min="8" max="240" value="16" inputmode="numeric"></label></div>
+    <p class="be-hint">每边可以放 8 到 240 颗豆子</p>
     <button class="btn primary be-accept">${api.icon('pencil')} 开始创作</button>`)
   const [width,height]=el.querySelectorAll('.be-dims input')
-  const action=el.querySelector('.be-accept'), photo=el.querySelector('.be-photo')
-  let im=null,grid,name=upload?'我的图片':'我的小作品',loading=false
-  // 尺寸没填完时先禁用提交，避免误生成空数组。
+  const action=el.querySelector('.be-accept')
   function update(){
     const w=+width.value,h=+height.value
-    const valid=[w,h].every(n=>Number.isInteger(n)&&n>=8&&n<=48)
     el.querySelectorAll('[data-n]').forEach(b=>b.classList.toggle('on',+b.dataset.n===w&&w===h))
-    action.disabled=!valid||loading||(upload&&!im)
-    if(action.disabled)return
-    grid=im?samplePhoto(im,w,h,api.colors):blank(w,h)
-    if(im) {
-      photo.innerHTML=`<img alt="拼豆预览" src="${api.thumb({name,grid},260)}"><small>换张图片 · ${info({grid})}</small>`
-      if(!grid.some(row=>row.some(v=>v!==null)))action.disabled=true
-    }
+    action.disabled=![w,h].every(n=>Number.isInteger(n)&&n>=8&&n<=240)
   }
   el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{width.value=height.value=b.dataset.n;update()})
   width.oninput=height.oninput=update
-  if(upload){
-    const file=el.querySelector('.be-file')
-    photo.onclick=()=>file.click()
-    file.onchange=async()=>{
-      const f=file.files[0]
-      if(!f)return
-      file.value=''
-      loading=true;photo.disabled=true;update()
-      try{im=await readPicture(f);name=f.name.replace(/\.[^.]+$/,'').slice(0,20)||'我的图片'}
-      catch(e){api.toast(e.message)}
-      finally {loading=false;photo.disabled=false;if(el.isConnected)update()}
-    }
-  }
   action.onclick=()=>{
     if(action.disabled)return
     close()
-    const d={name,grid,category:upload?'图片':'自由创作',source:upload?'图片导入':'原创'}
-    if(im){d.reference=referenceUrl(im);d.referenceOpacity=0}
-    api.openDesign(d)
+    api.openDesign({name:'我的小作品',grid:blank(+width.value,+height.value),category:'自由创作',source:'原创'})
   }
   update()
+}
+
+// 大图沿用完整编辑器，避免草稿在三维桌面中缩小到无法点选。
+function resume(api) {
+  const {grid}=api.state.draft
+  api.go('studio',{edit:true,panel:Math.max(grid.length,grid[0].length)>48})
 }
 
 // 把未完成的图案收在草稿本，换图时仍能继续画。
@@ -193,7 +128,7 @@ function sketchbook(host,api){
           api.state.plate=null
           api.setDraft(d)
         }
-        api.go('studio',{edit:true})
+        resume(api)
       }
       row.querySelector('.be-remove').onclick=async()=>{
         if(!await api.confirm('删除这张草稿？','已定型的作品会保留，删除的草稿无法恢复。','删除草稿'))return
@@ -215,7 +150,7 @@ function library(root,api){
     <div class="be-start">
       ${d?`<button class="be-resume"><img alt="" src="${api.thumb(d,160)}"><span><strong>继续创作</strong><small>${api.esc(d.name||'我的小作品')}</small></span>${api.icon('arrowRight')}</button>`:''}
       <button class="be-new"><i>${api.icon('plus',30)}</i><span><strong>自由创作</strong><small>从空白画板开始</small></span></button>
-      <button class="be-upload"><i>${api.icon('image',30)}</i><span><strong>图片变拼豆</strong><small>上传照片或画作</small></span></button>
+      <button class="be-upload"><i>${api.icon('image',30)}</i><span><strong>图片变拼豆</strong><small>精细到 240 × 240 · 保存 PNG</small></span><u aria-hidden="true"><img src="${api.avatarImage}" alt=""></u></button>
     </div>
     <div class="be-list-title"><h2>乐园图纸 <button class="btn tiny be-archive">${api.icon("book",17)}草稿本</button></h2><nav>${categoryNames.map(c=>`<button class="be-pill">${c}</button>`).join('')}</nav></div>
     <div class="be-cards"></div>
@@ -235,36 +170,23 @@ function library(root,api){
     cards.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>api.openDesign(duplicate(items[i])))
   }
   host.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.textContent))
-  if(d)host.querySelector('.be-resume').onclick=()=>api.go('studio',{edit:true})
+  if(d)host.querySelector('.be-resume').onclick=()=>resume(api)
   host.querySelector('.be-archive').onclick=()=>sketchbook(host,api)
-  host.querySelector('.be-new').onclick=()=>startPattern(host,api,false)
-  host.querySelector('.be-upload').onclick=()=>startPattern(host,api,true)
+  host.querySelector('.be-new').onclick=()=>startPattern(host,api)
+  host.querySelector('.be-upload').onclick=()=>api.go('studio',{panel:true,show:'photo'})
   show('全部')
-}
-
-// 用一张离屏小画布绘制同色豆，编辑时只需贴到对应格子。
-function paintBead(color) {
-  const c=document.createElement('canvas')
-  c.width=c.height=72
-  const ctx=c.getContext('2d')
-  // 叠出厚度、亮边和内孔。
-  function dot(x,y,r,fill){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()}
-  dot(36,39,33,'#72402338')
-  dot(36,37,33,color);dot(36,37,33,'#56251856')
-  dot(36,33,32,color)
-  const g=ctx.createLinearGradient(4,1,60,68)
-  g.addColorStop(0,'#ffffff94');g.addColorStop(.49,'#ffffff03');g.addColorStop(1,'#49323138')
-  dot(36,33,32,g)
-  dot(36,34,13,'#ffffff72');dot(36,32,12,color);dot(36,32,12,'#381c216e')
-  dot(33,28,9,'#3c1d2338')
-  return c
 }
 
 // 画板入口，草稿编辑过程中始终保留一份独立的工作副本。
 export function mountEditor(root,api,params={}) {
+  if(params.show==='photo')return mountPhoto(root,api,params.picture)
   if(!params.edit||!api.state.draft)return library(root,api)
   const d=duplicate(api.state.draft)
   const h=d.grid.length,w=d.grid[0].length
+  // 大图限制画布纹理边长，不改变真实格数，缩放只调显示尺寸。
+  const cell=Math.min(48,Math.floor(2880/Math.max(w,h)))
+  const dirty=new Set()
+  let maxZoom=6
   const icon=api.icon
   const ac=new AbortController()
   const undo=[], redo=[],sprites=new Map()
@@ -277,6 +199,7 @@ export function mountEditor(root,api,params={}) {
       <button class="btn be-home">${icon('grid')}图纸库</button>
       <label class="be-name">${icon('pencil',18)}<input maxlength="24" aria-label="作品名称"></label>
       <span class="be-status" aria-live="polite">自动保存</span>
+      <button class="btn be-save" aria-label="保存 PNG" title="保存 PNG">${icon('download',19)}<span>保存 PNG</span></button>
       <button class="btn be-preview">${icon('eye')}预览</button>
       <button class="btn primary be-next">去拼豆工坊 ${icon('arrowRight',19)}</button>
     </header>
@@ -288,7 +211,7 @@ export function mountEditor(root,api,params={}) {
           <button data-op="redo" aria-label="重做" title="重做">${icon('redo',20)}</button>
           <button data-op="clear" aria-label="清空画板" title="清空画板">${icon('trash',20)}</button>
         </div>
-        <div class="be-viewport"><div class="be-inner"><canvas class="be-grid" aria-label="拼豆画板" width="${w*36}" height="${h*36}"></canvas></div></div>
+        <div class="be-viewport"><div class="be-inner"><canvas class="be-grid" aria-label="拼豆画板"></canvas></div></div>
         <div class="be-zoom"><span class="be-using"></span><button data-op="minus" aria-label="缩小">${icon('minus',17)}</button>
           <button data-op="fit" title="恢复默认大小">100%</button><button data-op="plus" aria-label="放大">${icon('plus',17)}</button>
           <button data-op="pan" class="be-pan" hidden>移动</button>
@@ -301,7 +224,31 @@ export function mountEditor(root,api,params={}) {
     </div></section>`
   const host=root.firstElementChild
   const $=s=>host.querySelector(s)
-  const grid=$('.be-grid'),view=$('.be-viewport'),ctx=grid.getContext('2d')
+  const grid=$('.be-grid'),view=$('.be-viewport'),board=document.createElement('canvas')
+  board.width=w*cell;board.height=h*cell
+  const ctx=board.getContext('2d')
+  const screen=grid.getContext('2d',{willReadFrequently:true})
+  let displayFrame=0
+  // 实际网格和屏幕分别绘制，缩小时避免密集的豆孔形成干扰条纹。
+  function display(partial=false){
+    displayFrame=0
+    const scale=Math.min(1,grid.clientWidth*devicePixelRatio/board.width)
+    const width=Math.max(1,Math.round(board.width*scale)),height=Math.max(1,Math.round(board.height*scale))
+    if(grid.width!==width||grid.height!==height){
+      grid.width=width;grid.height=height
+      partial=false
+    }
+    screen.save()
+    if(partial){
+      const dx=width/w,dy=height/h
+      screen.beginPath()
+      for(const n of dirty)screen.rect(Math.floor(n%w*dx)-2,Math.floor(Math.floor(n/w)*dy)-2,Math.ceil(dx)+5,Math.ceil(dy)+5)
+      screen.clip()
+    }
+    screen.imageSmoothingQuality='high'
+    screen.drawImage(board,0,0,width,height)
+    screen.restore()
+  }
   const nameInput=$('.be-name input')
   nameInput.value=d.name||'我的小作品'
   const op=k=>$('[data-op="'+k+'"]')
@@ -316,7 +263,7 @@ export function mountEditor(root,api,params={}) {
   }
   // 以一整笔为一步撤销，拖动时只保存一次历史快照。
   function begin(){
-    if(!pending)pending=d.grid.map(row=>row.slice())
+    if(!pending)pending=d.grid.slice()
   }
   // 历史长度有限，几十张画布也不会无限累积。
   function finish(){
@@ -342,49 +289,79 @@ export function mountEditor(root,api,params={}) {
     to.push(d.grid);d.grid=from.pop()
     changed=true;persist();draw();refresh()
   }
-  // 底稿显示在网格背后，豆子始终绘制在最上层。
-  function draw(){
-    ctx.fillStyle='#fffcf4';ctx.fillRect(0,0,grid.width,grid.height)
+  // 底稿显示在网格背后；连续笔触只补画变动的格子。
+  function draw(partial=false){
+    const patch=partial&&dirty.size>0&&dirty.size<Math.min(512,w*h/2)
+    ctx.save()
+    if(patch){
+      ctx.beginPath()
+      for(const n of dirty)ctx.rect((n%w)*cell,Math.floor(n/w)*cell,cell,cell)
+      ctx.clip()
+    }
+    ctx.fillStyle='#fffcf4';ctx.fillRect(0,0,board.width,board.height)
     const alpha=d.referenceOpacity??.47
     if(ref&&alpha>0){
       ctx.globalAlpha=alpha
-      contain(ctx,ref,grid.width,grid.height)
+      contain(ctx,ref,board.width,board.height)
       ctx.globalAlpha=1
     }
     ctx.beginPath()
-    for(let x=1;x<w;x++){ctx.moveTo(x*36,0);ctx.lineTo(x*36,h*36)}
-    for(let y=1;y<h;y++){ctx.moveTo(0,y*36);ctx.lineTo(w*36,y*36)}
-    ctx.strokeStyle='#9b715437';ctx.lineWidth=1.45;ctx.stroke()
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    for(let x=1;x<w;x++){ctx.moveTo(x*cell,0);ctx.lineTo(x*cell,h*cell)}
+    for(let y=1;y<h;y++){ctx.moveTo(0,y*cell);ctx.lineTo(w*cell,y*cell)}
+    ctx.strokeStyle='#9b715437';ctx.lineWidth=cell*.04;ctx.stroke()
+    ctx.fillStyle='#bf9d762e'
+    function tile(x,y){
       const id=d.grid[y][x]
       if(id==null){
-        ctx.fillStyle='#bf9d762e';ctx.beginPath();ctx.arc(x*36+18,y*36+18,3.5,0,2*Math.PI);ctx.fill()
+        ctx.beginPath();ctx.arc((x+.5)*cell,(y+.5)*cell,cell*.095,0,2*Math.PI);ctx.fill()
       }else{
-        if(!sprites.has(id))sprites.set(id,paintBead(api.colors[id]))
-        ctx.drawImage(sprites.get(id),x*36,y*36,36,36)
+        if(!sprites.has(id))sprites.set(id,beadStamp(api.colors[id],cell))
+        ctx.drawImage(sprites.get(id),x*cell,y*cell)
       }
     }
+    if(patch){
+      for(const n of dirty)tile(n%w,Math.floor(n/w))
+    }else{
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++)tile(x,y)
+    }
+    ctx.restore()
+    cancelAnimationFrame(displayFrame)
+    display(patch)
+    dirty.clear()
   }
-  // 同一帧内多次移动只刷新一次。
+  // 同一帧内多次移动只刷新一次，大面积填充直接重绘全图。
   function redraw(){
-    if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(alive)draw()})
+    if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(alive)draw(true)})
   }
   // 根据容器可用面积缩放，不改变格数和像素坐标。
   function layout(){
-    const k=Math.max(1,Math.min((view.clientWidth-34)/w,(view.clientHeight-34)/h))*zoom
+    const fit=Math.max(.25,Math.min((view.clientWidth-34)/w,(view.clientHeight-34)/h))
+    maxZoom=Math.max(6,Math.ceil(20/fit))
+    zoom=Math.min(maxZoom,zoom)
+    const k=fit*zoom
     grid.style.width=w*k+'px';grid.style.height=h*k+'px'
+    if(!displayFrame)displayFrame=requestAnimationFrame(()=>display())
     op('fit').textContent=Math.round(zoom*100)+'%'
-    op('minus').disabled=zoom<=1;op('plus').disabled=zoom>=6
+    op('minus').disabled=zoom<=1;op('plus').disabled=zoom>=maxZoom
     op('pan').hidden=zoom===1
     if(zoom===1){move=false;syncTool()}
   }
-  // 缩放时保留画面中心，避免每次都跳回左上角。
-  function magnify(n){
-    const x=(view.scrollLeft+view.clientWidth/2)/view.scrollWidth
-    const y=(view.scrollTop+view.clientHeight/2)/view.scrollHeight
-    zoom=Math.max(1,Math.min(6,n));layout()
-    view.scrollLeft=x*view.scrollWidth-view.clientWidth/2
-    view.scrollTop=y*view.scrollHeight-view.clientHeight/2
+  // 缩放时保留鼠标指向的格子；使用按钮时围绕视口中心。
+  function magnify(n,e){
+    const viewBox=view.getBoundingClientRect()
+    const x=e?e.clientX:viewBox.left+view.clientWidth/2
+    const y=e?e.clientY:viewBox.top+view.clientHeight/2
+    const before=grid.getBoundingClientRect()
+    const col=(x-before.left)/before.width,row=(y-before.top)/before.height
+    zoom=Math.max(1,Math.min(maxZoom,n));layout()
+    const after=grid.getBoundingClientRect()
+    view.scrollLeft+=after.left+col*after.width-x
+    view.scrollTop+=after.top+row*after.height-y
+  }
+  view.onwheel=e=>{
+    if(drag||!e.deltaY)return
+    e.preventDefault()
+    magnify(zoom*Math.exp(-Math.max(-.3,Math.min(.3,e.deltaY*.003))),e)
   }
   // 同步当前工具和正在使用的颜色。
   function syncTool(){
@@ -408,7 +385,12 @@ export function mountEditor(root,api,params={}) {
   // 画笔、橡皮和印章都走这里，改到新格子才进入撤销记录。
   function put(x,y,c=color){
     if(x<0||x>=w||y<0||y>=h||d.grid[y][x]===c)return
-    begin();d.grid[y][x]=c;redraw()
+    begin()
+    // 一笔只复制实际改动的行，大图小幅修补也不会复制整张画板。
+    if(pending[y]===d.grid[y])d.grid[y]=d.grid[y].slice()
+    d.grid[y][x]=c
+    dirty.add(y*w+x)
+    redraw()
   }
   // 点击靠近边缘时将整枚印章平移到板内。
   function printStamp(x,y){
@@ -517,8 +499,8 @@ export function mountEditor(root,api,params={}) {
   nameInput.oninput=()=>{changed=true;persist()}
   nameInput.onchange=()=>{nameInput.value=d.name}
   nameInput.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)nameInput.blur()}
-  op('minus').onclick=()=>magnify(zoom-.5)
-  op('plus').onclick=()=>magnify(zoom+.5)
+  op('minus').onclick=()=>magnify(zoom/1.5)
+  op('plus').onclick=()=>magnify(zoom*1.5)
   op('fit').onclick=()=>magnify(1)
   op('pan').onclick=()=>{move=!move;syncTool()}
   op('undo').onclick=()=>history(undo,redo)
@@ -528,13 +510,19 @@ export function mountEditor(root,api,params={}) {
       begin();d.grid=blank(w,h);finish();draw()
     }
   }
-  $('.be-home').onclick=()=>{finish();persist();api.go('studio')}
+  $('.be-home').onclick=()=>{finish();persist();api.go('studio',{panel:true,show:'library'})}
   // 空网格不会进入预览或生产，防止误触提交。
   function next(handler){
     finish();persist()
     if(!d.grid.some(r=>r.some(v=>v!=null)))return api.toast('先放几颗豆子吧')
     handler(duplicate(d))
   }
+  $('.be-save').onclick=()=>next(async v=>{
+    const button=$('.be-save')
+    button.disabled=true
+    try{await saveBeadPNG(v,api)}
+    finally{button.disabled=false}
+  })
   $('.be-preview').onclick=()=>next(v=>api.preview(v))
   $('.be-next').onclick=()=>next(v=>api.submit(v))
   window.addEventListener('keydown',e=>{
@@ -550,5 +538,5 @@ export function mountEditor(root,api,params={}) {
   const observer=new ResizeObserver(layout)
   observer.observe(view)
   palette();refresh();layout();draw()
-  return ()=>{finish();persist();alive=false;ac.abort();observer.disconnect();cancelAnimationFrame(frame)}
+  return ()=>{finish();persist();alive=false;ac.abort();observer.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(displayFrame)}
 }

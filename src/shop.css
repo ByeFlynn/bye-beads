@@ -230,3 +230,40 @@
 .sp-row-title::after{content:'';flex:1;margin-left:4px;height:1px;border-top:2px dashed #e9caa4}
 @media(max-width:985px){.sp-action .primary{font-size:13px;gap:4px;padding:0 6px}}
 @media(max-width:365px){.sp-action .btn{padding:0 9px;font-size:13px}.sp-action .primary svg{width:18px}}
+
+/* 配料单和真实货架使用同样的薄荷条纹和数量提示。 */
+.sp-order{background:linear-gradient(155deg,#fffef8 36%,#fff4dd);box-shadow:0 5px #e5ba8e85,0 10px 24px #9d60271e}
+.sp-awning i:nth-child(odd){background:linear-gradient(#70d3bd,#4eba9f 75%,#43a990);border-color:#39957f}
+.sp-tabs button[aria-pressed=true]{background:linear-gradient(#ff9372,#ef715a);border-color:#ff927b;box-shadow:0 3px #d45941}
+.sp-progress{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:13px;color:#825539}
+.sp-progress b{font-size:15px;white-space:nowrap}
+.sp-meter{appearance:none;width:100%;border:0;height:11px;border-radius:7px;overflow:hidden;margin:9px 0 12px;background:#f5e4c8;display:block}
+.sp-meter::-webkit-progress-bar{background:#f5e4c8;box-shadow:inset 0 2px 3px #905a3021}
+.sp-meter::-webkit-progress-value{background:repeating-linear-gradient(120deg,#4ec3a2 0 7px,#7ad7bb 7px 14px);border-radius:7px}
+.sp-meter::-moz-progress-bar{background:#4ec3a2}
+.sp-swatches{position:relative;width:72px;height:47px;margin:3px 0}
+.sp-swatches .sp-bean{position:absolute;left:50%;top:50%;--sp-size:34px}
+.sp-swatches .sp-bean:first-child{transform:translate(-97%,-30%) rotate(-22deg)}
+.sp-swatches .sp-bean:nth-child(2){transform:translate(-9%,-32%) rotate(17deg)}
+.sp-swatches .sp-bean:last-child{transform:translate(-59%,-89%) rotate(4deg)}
+.sp-card:not(.sp-part){background:linear-gradient(color-mix(in srgb,var(--sp-hue) 10%,#fffff8),#fffff9 61%)}
+.sp-card-low .sp-add{background:#ffe3d3;color:#aa462f}
+.sp-card .sp-ready{background:#379a83}
+.sp-card .sp-ready svg{stroke-width:3}
+.sp-card.sp-collected .sp-swatches{animation:sppop .36s ease-out}
+.sp-collected .sp-bean{animation:none}
+.sp-card:not(.sp-part) strong{margin-top:4px}
+@media(max-width:740px) and (min-height:520px),(max-width:595px){
+  .sp-demand{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px}
+  .sp-progress{font-size:12px;grid-column:1/-1}
+  .sp-progress b{font-size:12px}
+  .sp-meter{grid-column:1/-1;height:7px;margin:0}
+  .sp-swatches{height:37px;width:58px}
+  .sp-swatches .sp-bean{--sp-size:27px}
+}
+@media(max-height:540px){
+  .sp-progress{font-size:11px}
+  .sp-meter{margin:5px 0;height:7px}
+  .sp-progress b{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){.sp-card.sp-collected .sp-swatches{animation:none}}

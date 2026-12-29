@@ -51,3 +51,13 @@
 @media(max-width:985px){.orbit{bottom:112px;left:12px}.orbit button{min-width:32px;height:35px;font-size:12px}.orbit svg{width:18px}}
 @media(max-width:540px){.orbit{bottom:161px}.roomStage .roomBar{gap:6px}.roomBar:has([data-room=auto]) .btn{padding:0 10px}}
 @media(max-height:480px){.orbit{bottom:68px}}
+.placeTag[data-place=photo] i{background:#ec6684}
+.roomBar [data-room=photo]{--front:linear-gradient(#ff917a,#ee526f);--bottom:#ba3956}
+.roomBar [data-room=photo] svg{transform:rotate(-9deg)}
+@media(min-width:740px) and (min-height:540px){
+  .roomBar{width:fit-content;margin:auto;border:2px solid #fff9ea;border-radius:44px;background:#fff3d9dd;box-shadow:0 6px 20px #63361f38,inset 0 -3px 0 #ae67371f;padding:9px 11px 14px}
+  .roomBar .jobpic,.roomBar .meter{background:none;box-shadow:none}
+  .roomBar .jobpic{padding-right:14px;border-right:1px solid #cf976f80;border-radius:0}
+  .roomBar .btn:not(.primary,.mint){--front:#fffbef;--bottom:#deb282}
+  .roomBar button:focus-visible{outline:3px solid #6f52cf;outline-offset:2px}
+}

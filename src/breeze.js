@@ -1,7 +1,6 @@
 import * as T from 'three'
 
 const {sin,cos,PI}=Math
-const tau=2*PI
 const smooth=u=>u*u*(3-2*u)
 
 // 把同一侧的前翅、后翅和斑纹合成一个网格，一起绕胸部转动。
@@ -28,22 +27,15 @@ function shapes(parts) {
   return g
 }
 
-// 四个花箱和中央花环的数据取自 roads.py 的 plaza。
-function planter(index) {
-  const a=(index+.5)*PI/2+.064
-  return [2.026*cos(a),2.026*sin(a),.523]
-}
-
-// 选定最外圈的一朵真花，花蕊的高低也跟着原场景走。
-function blossom(index) {
-  const a=tau*(index+1.35)/41
-  return [1.091*cos(a),1.091*sin(a),.427+.025*sin(3*index)]
+// 蝴蝶改在乐园两侧的花丛停留，沿岸飞行，避开水塔和滑梯。
+function bank(a){
+  return [2.33*cos(a),2.33*sin(a),.286]
 }
 
 // 两只蝴蝶有各自的停歇时长、飞行弧线和振翅节奏。
 function butterfly(root,gold,body,mat) {
   const group=new T.Group()
-  group.name=gold?'花园 · 柠檬蝶':'花园 · 蓝粉蝶'
+  group.name=gold?'花丛 · 柠檬蝶':'花丛 · 蓝粉蝶'
   const [rim,base,spot]=gold?[0xed843d,0xffd72e,0xfff7b3]:[0x5688c5,0x64dafa,0xe4ffff]
   const wing=shapes([
     [.09,-.05,0,.089,.068,.014,-.46,rim],
@@ -60,8 +52,8 @@ function butterfly(root,gold,body,mat) {
   root.add(group)
   // 每段分别记落脚点、停留秒数、飞行秒数、向外绕行的距离。
   const route=gold?
-    [[planter(0),3.6,5.2,.82],[planter(3),4.4,3.2,-.36],[blossom(39),3.7,3.6,.41]]:
-    [[planter(2),4.1,5.8,-.77],[planter(1),3.8,3.9,.33],[blossom(20),4.8,3.4,-.48]]
+    [[bank(.718),3.6,5.2,.843],[bank(-.625),4.4,3.2,.414],[bank(-.542),3.7,3.6,.706]]:
+    [[bank(-2.565),4.1,5.8,-.773],[bank(2.512),3.8,3.9,-.43],[bank(1.834),4.8,3.4,-.992]]
   let phase=gold?2.8:6.4, index=0, heading=gold?-.84:.42
   return (time,dt,night)=>{
     const [start,rest,travel,bend]=route[index]
@@ -112,13 +104,13 @@ function lights(root,count,night) {
 const coves=[[-4.2,-10.76],[.5,-10.58],[5.1,-10.43],[-8.5,-9.26],[-11.6,-6.55],
   [-13.59,-3.16],[-13.92,2.27],[-12.64,5.12],[-6.4,10.48],[-3.87,11.19],
   [4.28,10.84],[7.49,9.54],[12.34,5.98],[13.26,3.4],[13.59,-2.63],[11.99,-6.31]]
-const flowers=[[-2.77,-5.66],[-4.07,-8.75],[1.95,-5.17],[-1.64,1.25],[1.37,-1.68],
+const flowers=[[-2.77,-5.66],[-4.07,-8.75],[1.95,-5.17],[-1.931,1.39],[1.89,-1.364],
   [-2.23,7.15],[3.37,7.29],[7.67,-2.73]]
 
 // 每帧只动两对翅膀和两组实例，不创建灯光或额外的渲染循环。
 export function createBreeze() {
   const root=new T.Group()
-  root.name='海湾与花园 · 微风'
+  root.name='海湾与花丛 · 微风'
   const brown=0x6d4133
   const body=shapes([
     [0,-.014,0,.022,.105,.023,0,brown],[0,.082,.007,.025,.025,.026,0,brown],

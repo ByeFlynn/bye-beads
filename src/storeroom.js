@@ -46,7 +46,7 @@ export function createStoreRoom(api) {
   const plain=new T.MeshStandardMaterial({vertexColors:true,roughness:.55})
   const timber=new T.MeshStandardMaterial({map:grain,vertexColors:true,roughness:.74})
   const textile=new T.MeshStandardMaterial({map:fabric,vertexColors:true,roughness:.94})
-  const glass=new T.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:.19,depthWrite:false,shininess:86})
+  const glass=new T.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:.113,depthWrite:false,shininess:86})
   const unlit=new T.MeshBasicMaterial({vertexColors:true})
   const shade=new T.MeshBasicMaterial({map:shadow,vertexColors:true,transparent:true,depthWrite:false,opacity:.59})
   const ray=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,opacity:.16,blending:T.AdditiveBlending})
@@ -175,21 +175,44 @@ export function createStoreRoom(api) {
   // 后墙主柜采用四列三层。玻璃盒前侧、侧边和顶部都摆真实拼豆。
   const shelf=joint(root,'彩豆墙',0,2.868,0)
   spots.push({id:'beans',label:'彩豆货架',p:[0,2.18,3.68],walk:[0,1.26],object:shelf})
-  const bins=[],ids=[30,23,16,5,6,56,70,61,75,10,38,14]
-  // 把色号直接刻在抽屉牌上，和画板里从 1 开始的编号对齐。
+  // 先陈列当前图纸缺口最大的颜色，其余抽屉按彩虹顺序填满。
+  const need=api?.needs?.(api.state.draft)??{}
+  const shortage=id=>max(0,(need[id]||0)-(api?.state?.inventory?.[id]||0))
+  const requested=Object.keys(need).map(Number).sort((a,b)=>shortage(b)-shortage(a)||need[b]-need[a])
+  const bins=[],labels=[],ids=[...new Set([...requested,30,23,16,5,6,56,70,61,75,10,38,14])]
+  // 纸签随背包数量更新。三位色号和五位缺口都能在原来的抽屉上读全。
   function swatch(p,index,c) {
-    box(p,0,-.608,.283,.558,.066,.254,0xdba96b,.029)
-    box(p,0,-.638,.283,.519,.027,.225,white,.013)
-    disc(p,-.146,-.654,.284,.073,.021,0xb58457,plain,.073,[PI/2,0,0])
-    disc(p,-.146,-.669,.284,.062,.017,c,plain,.062,[PI/2,0,0])
-    const digits=['012456','25','02346','02356','1235','01356','013456','025','0123456','012356']
-    const strokes=[[0,2],[-1,1],[1,1],[0,0],[-1,-1],[1,-1],[0,-2]]
-    ;[...String(index+1).padStart(2,'0')].forEach((v,i)=>{
-      for(const s of digits[v]) {
-        const [x,y]=strokes[s]
-        add(p,new T.BoxGeometry(x?.021:.082,.009,x?.075:.021),0x693d33,.009+i*.134+x*.038,-.656,.284+y*.035)
+    const wanted=need[index]>0,w=wanted?1.069:.706
+    box(p,0,-.608,.292,w+.063,.062,.333,0xd8964b,.042)
+    box(p,0,-.64,.292,w,.031,.297,white,.03)
+    const canvas=document.createElement('canvas')
+    canvas.width=wanted?420:275;canvas.height=116
+    const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas)
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+    textures.push(map)
+    let last=-1
+    const update=()=>{
+      const gap=shortage(index)
+      if(last===gap)return
+      last=gap
+      const x=wanted?96:109
+      ctx.fillStyle=gap?'#FFF1DD':'#FFF8E5';ctx.fillRect(0,0,canvas.width,canvas.height)
+      ctx.textAlign='center';ctx.textBaseline='middle'
+      ctx.fillStyle='#633428';ctx.font='900 85px "Arial Rounded MT Bold",Arial,sans-serif'
+      ctx.fillText(String(index+1).padStart(2,'0'),x+19,62,wanted?183:213)
+      if(wanted){
+        ctx.fillStyle=gap?'#DB6149':'#239577'
+        ctx.beginPath();ctx.roundRect(215,11,200,97,25);ctx.fill()
+        ctx.fillStyle='#FFFDF0';ctx.font='900 55px "Microsoft YaHei",sans-serif'
+        ctx.fillText(gap?'缺 '+gap:'备齐',314,60,175)
       }
-    })
+      map.needsUpdate=true
+    }
+    update()
+    if(wanted)labels.push(update)
+    const mat=new T.MeshBasicMaterial({map})
+    add(p,new T.PlaneGeometry(w-.043,.254),white,0,-.659,.292,mat,[PI/2,0,0])
+    for(const s of [-1,1])orb(p,s*w*.493,-.665,.292,.019,.012,.019,honey)
   }
   const pop=new T.InstancedMesh(beanGeometry,new T.MeshStandardMaterial({roughness:.32}),5)
   pop.frustumCulled=false
@@ -200,15 +223,34 @@ export function createStoreRoom(api) {
     plank(shelf,x,0,1.912,.186,1.349,3.103,wood,.079)
     for(const y of [-.457,.457]) plank(shelf,x,y,.179,.216,.229,.348,0xb76f45)
   }
+  // 条纹棚顶、把手和金色小扣沿着实木柜的边缘排列。
+  plank(shelf,0,0,3.514,6.467,1.395,.12,oak,.048)
+  for(const s of [-1,1]){
+    plank(shelf,s*3.024,-.686,1.949,.162,.085,3.116,0x54b69c,.037)
+    for(const z of [.439,1.491,2.527,3.444])orb(shelf,s*3.026,-.743,z,.042,.029,.042,honey)
+    for(let j=0;j<5;j++){
+      const a=j*tau/5
+      orb(shelf,s*3.08+.141*cos(a),-.912,3.614+.141*sin(a),.098,.045,.098,white)
+    }
+    orb(shelf,s*3.08,-.949,3.614,.107,.056,.107,honey)
+  }
+  for(let i=-8;i<=8;i++){
+    const c=i%2?0x47c0a8:0xfff6d8,x=i*.383
+    box(shelf,x,-.029,3.778,.382,1.585,.129,c,.048,textile,[.211,0,0])
+    box(shelf,x,-.795,3.554,.378,.162,.304,c,.118,textile)
+    orb(shelf,x,-.806,3.509,.189,.088,.113,c,undefined,textile)
+    if(i%2)orb(shelf,x,-.895,3.5,.032,.012,.032,white)
+  }
   for(let row=0;row<3;row++) {
     const z=.391+row*1.046
     plank(shelf,0,-.036,z,6.34,1.442,.156,wood,.056)
     plank(shelf,0,-.765,z+.008,6.203,.058,.114,oak,.023)
+    plank(shelf,0,-.796,z-.012,6.169,.017,.022,cream,.006)
     for(let col=0;col<4;col++) {
       const index=(2-row)*4+col,color=ids[index],c=api?.colors?.[color]||hues[index]
       const x=0,y=0,h=0,bx=(col-1.5)*1.458
       const p=joint(shelf,'抽屉 · '+(color+1)+' 号',bx,-.035,z+.082)
-      bins[index]={object:p,color,p:[bx,2.202,z+.543],walk:[bx*.142,1.08]}
+      bins[index]={object:p,color,p:[bx,2.202,z+.543],walk:[bx*.142,1.08],get amount(){return shortage(color)||100}}
       box(p,x,y,h+.394,1.388,1.196,.776,0xf2f9ff,.09,glass)
       box(p,x,y+.039,h+.315,1.171,.893,.555,c,.06)
       for(const a of [-1,1]){
@@ -273,9 +315,13 @@ export function createStoreRoom(api) {
   // 圆毯让出中间过道，两个坐墩各有四只短木脚。
   const carpet=joint(house,'羊毛毯',0,-.429,.018)
   carpet.scale.set(1.118,.87,1)
-  disc(carpet,0,0,.018,2.136,.062,0xf4c6a1,textile)
-  ring(carpet,0,0,.042,2.09,.038,0xf9d6b7,undefined,textile)
+  disc(carpet,0,0,.018,2.136,.062,0x97d6bd,textile)
+  ring(carpet,0,0,.042,2.09,.038,0x5cb5a6,undefined,textile)
   ring(carpet,0,0,.051,1.955,.013,0xfce3c7)
+  for(let j=0;j<48;j++){
+    const a=j*tau/48
+    orb(carpet,1.821*cos(a),1.821*sin(a),.052,.035,.037,.006,cream)
+  }
   for(const s of [-1,1]) {
     const a=joint(house,'圆坐垫',s*1.268,-.367,.07)
     ao(a,0,0,.007,1.962,1.788)
@@ -285,6 +331,11 @@ export function createStoreRoom(api) {
     add(a,new T.LatheGeometry(profile.map(u=>new T.Vector2(...u)),36).rotateX(PI/2),color,0,0,0,textile)
     ring(a,0,0,.661,.507,.016,s<0?0xcbe77d:0xffa593)
     orb(a,0,0,.72,.464,.464,.078,s<0?0xffc473:0xff766b,undefined,textile)
+    for(let j=0;j<6;j++){
+      const a0=j*tau/6
+      orb(a,.145*cos(a0),.145*sin(a0),.793,.143,.075,.019,cream,[0,.052,a0],textile)
+    }
+    orb(a,0,0,.812,.084,.084,.024,s<0?0xff8367:honey,undefined,textile)
   }
   plant(house,-4.153,-2.644,0,1.12)
   plant(house,4.064,-2.614,0,1.059)
@@ -301,6 +352,7 @@ export function createStoreRoom(api) {
     plank(bag,0,-.529,z,1.233,.111,.346,oak)
     orb(bag,0,-.62,z,.058,.068,.058,dark)
   }
+  for(let j=0;j<4;j++)plank(bag,(j-1.5)*.196,-.53,.954,.133,.085,.034,hues[j])
   const pack=joint(bag,'帆布背包',-.193,.019,1.046,.146)
   box(pack,0,0,.475,.826,.561,.952,0x2aa794,.135,textile)
   box(pack,0,-.276,.284,.658,.194,.307,0xf8a141,.077)
@@ -311,6 +363,15 @@ export function createStoreRoom(api) {
   box(flap,0,-.541,-.16,.853,.126,.379,0x52cfae,.062,textile)
   box(flap,0,-.614,-.217,.147,.061,.285,0xba7041,.027)
   orb(flap,0,-.655,-.229,.045,.022,.045,honey)
+  for(const s of [-1,1]){
+    rope(pack,[[.278*s,.189,.867],[.415*s,.428,.647],[.421*s,.371,.174],[.354*s,.021,.099]],.048,0x246755)
+    for(let j=0;j<3;j++)orb(flap,(.16+.089*j)*s,-.606,-.288,.028,.012,.009,white)
+  }
+  for(let j=0;j<5;j++){
+    const a=tau*j/5
+    orb(pack,.168+.065*cos(a),-.383,.211+.051*sin(a),.046,.021,.046,white)
+  }
+  orb(pack,.168,-.411,.211,.041,.024,.041,honey)
   plant(bag,.514,.042,1.039,.42)
 
   // 补给车的车斗与四轮相连，落豆和盖子各自控制。
@@ -362,7 +423,8 @@ export function createStoreRoom(api) {
     const k=event?.active?clamp(event.progress||0):0
     const moving=smooth(k*3.5)*smooth((1-k)*4.5)
     animateStock(time,event?.id,moving)
-    const selected=event?.id==='beans'?6:bins.findIndex((b,i)=>event?.id==='bin'+i)
+    for(const refresh of labels)refresh()
+    const selected=event?.id==='beans'?(requested.length?0:6):bins.findIndex((b,i)=>event?.id==='bin'+i)
     bins.forEach((b,i)=>{b.object.position.y=-.035-(i===selected ? .674*moving : 0)})
     pop.visible=selected>=0&&moving>.001
     if(pop.visible){

@@ -1,5 +1,9 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {builder,group} from './model-kit.js'
+import {createPress} from './press.js'
+import {denseBoard} from './dense-board.js'
+import {millHelper,workLights,petrol,teal,brass,navy,blue,honey,badge} from './mill-style.js'
 
 const {sin,cos,PI,min,max,sqrt}=Math
 const tau=PI*2,zero=[0,0,0],front=[PI/2,0,0],side=[0,PI/2,0]
@@ -8,127 +12,6 @@ const black='#354257',steel='#acb6bf',pale='#dfe4e2',iron='#687683',bronze='#ad7
 const colors=['#fe5460','#ff9a32','#ffdc4b','#98cf54','#2fc7aa','#4baae8','#846ad6','#fa86b8']
 const clamp=v=>max(0,min(1,v))
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)}
-const vec=p=>new T.Vector3(...p)
-
-// 每个活动部件单独建组，静态零件在组内按材质合成少量网格。
-function group(p,name,x=0,y=0,z=0){
-  const o=new T.Group();o.name=name;o.position.set(x,y,z)
-  if(p)p.add(o)
-  return o
-}
-
-// 建模临时数据只保留到房间搭好，动画时不重新造网格。
-function builder(root){
-  const batches=new Map(),cache=new Map()
-  const specs=[
-    {roughness:.72},
-    {metalness:.37,roughness:.285},
-    {metalness:.08,roughness:.183,transparent:true,opacity:.21,depthWrite:false},
-    {roughness:.37,emissive:'#ffab49',emissiveIntensity:.82}
-  ]
-  const mats=specs.map(opts=>new T.MeshStandardMaterial({vertexColors:true,...opts}))
-  const rgb=new T.Color(),matrix=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler()
-  const v=new T.Vector3(),n=new T.Vector3(),scale=new T.Vector3(),normal=new T.Matrix3()
-  // 重复出现的基础轮廓只创建一次。
-  function geo(key,fn){
-    if(!cache.has(key))cache.set(key,fn())
-    return cache.get(key)
-  }
-  // 用顶点色处理小范围遮光，减少手机端材质数量。
-  function add(parent,g,color,pos,rot=zero,kind=0,dim=[1,1,1]){
-    if(!batches.has(parent))batches.set(parent,[])
-    const parts=batches.get(parent)
-    const part=parts[kind]??={points:[],normal:[],tint:[],idx:[]}
-    const {position:a,normal:b}=g.attributes
-    const first=part.points.length/3
-    matrix.compose(v.fromArray(pos),q.setFromEuler(e.set(rot[0],rot[1],rot[2],rot[3]||'XYZ')),scale.fromArray(dim))
-    normal.getNormalMatrix(matrix);rgb.set(color)
-    for(let i=0;i<a.count;i++){
-      v.fromBufferAttribute(a,i).applyMatrix4(matrix)
-      n.fromBufferAttribute(b,i).applyNormalMatrix(normal)
-      const k=min(1,.936+n.z*.16)
-      part.points.push(v.x,v.y,v.z);part.normal.push(n.x,n.y,n.z)
-      part.tint.push(rgb.r*k,rgb.g*k,rgb.b*k)
-    }
-    if(g.index){for(const i of g.index.array)part.idx.push(first+i)}
-    else for(let i=0;i<a.count;i++)part.idx.push(first+i)
-  }
-  // 盒子的大轮廓用软圆角，地砖和细线少做分段。
-  function box(p,col,pos,d,b=.026,kind=0,rot=zero){
-    const key='b'+d.join()+'-'+b
-    const g=geo(key,()=>b===0?new T.BoxGeometry(...d):new RoundedBoxGeometry(...d,b>.09?3:1,b))
-    add(p,g,col,pos,rot,kind)
-  }
-  // 圆柱的高度沿着 Z 轴。
-  function tube(p,col,pos,r,h,kind=0,rot=zero,r2=r){
-    const sides=r>.21?32:r>.06?18:12
-    const g=geo('t'+[r,h,sides,r2],()=>new T.CylinderGeometry(r2,r,h,sides).rotateX(PI/2))
-    add(p,g,col,pos,rot,kind)
-  }
-  // 圆形装饰、盆栽叶子和机械轴帽。
-  function ball(p,col,pos,r,kind=0,rot=zero){
-    const dim=Array.isArray(r)?r:[r,r,r],count=max(...dim)>.29?24:10
-    add(p,geo('s'+count,()=>new T.SphereGeometry(1,count,count/2+1)),col,pos,rot,kind,dim)
-  }
-  // 管路保留圆滑的转弯。
-  function hose(p,col,points,r,kind=1){
-    const g=new T.TubeGeometry(new T.CatmullRomCurve3(points.map(vec)),points.length*4,r,9,false)
-    add(p,g,col,zero,zero,kind);g.dispose()
-  }
-  // 罐口、按键和拼豆的圆形滚边。
-  function ring(p,col,pos,r,t,kind=1,rot=zero){
-    add(p,geo('r'+[r,t],()=>new T.TorusGeometry(r,t,8,32)),col,pos,rot,kind)
-  }
-  // 真正有孔的彩豆，外缘高光和内孔都留了倒角。
-  function beanGeo(detail){
-    return geo('bead'+detail,()=>new T.LatheGeometry([[.43,-.38],[.5,-.29],[.5,.29],[.44,.38],[.245,.38],[.18,.294],[.18,-.37],[.43,-.38]].map(([x,y])=>new T.Vector2(x,y)),detail).rotateX(PI/2))
-  }
-  // 货架上的示例图不需要单独动画。
-  function bean(p,col,pos,d,rot=zero){add(p,beanGeo(9),col,pos,rot,0,[d,d,d])}
-  // 透明度渐变的椭圆投影贴住地面，避免出现漂浮感。
-  const shadows=new Map()
-  function shadow(p,x,y,z,w,h,alpha=.21){
-    if(!shadows.has(p))shadows.set(p,[])
-    shadows.get(p).push([x,y,z,w,h,alpha])
-  }
-  // 每组静态阴影一次绘制，不需要逐帧重算阴影贴图。
-  function shadowMesh(p,defs){
-    const vs=[],cs=[],faces=[]
-    for(const [x,y,z,w,h,alpha] of defs){
-      const offset=vs.length/3
-      for(const [r,a] of [[.002,1],[.58,.81],[.83,.35],[1,0]]){
-        for(let k=0;k<32;k++){
-          vs.push(x+cos(k*tau/32)*w*r,y+sin(k*tau/32)*h*r,z)
-          cs.push(.127,.052,.021,alpha*a)
-        }
-      }
-      for(let j=0;j<3;j++)for(let k=0;k<32;k++){
-        const i=offset+32*j+k,l=offset+32*j+(k+1)%32
-        faces.push(i,i+32,l+32,i,l+32,l)
-      }
-    }
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(vs,3));g.setAttribute('color',new T.Float32BufferAttribute(cs,4));g.setIndex(faces)
-    const m=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}))
-    m.name='柔和接触阴影';m.renderOrder=-2;p.add(m)
-  }
-  // 生成静态网格并释放建模临时对象。
-  function bake(){
-    for(const [p,parts] of batches)parts.forEach(({points,normal,tint,idx},i)=>{
-      const g=new T.BufferGeometry()
-      for(const [key,data] of [['position',points],['normal',normal],['color',tint]])g.setAttribute(key,new T.Float32BufferAttribute(data,3))
-      g.setIndex(idx);g.computeBoundingSphere()
-      const obj=new T.Mesh(g,mats[i]);obj.name=p.name+' · '+['彩釉','磨砂钢','玻璃','暖光'][i]
-      obj.receiveShadow=i!==2;obj.castShadow=i!==2&&i!==3
-      p.add(obj)
-    })
-    for(const [p,defs] of shadows)shadowMesh(p,defs)
-    batches.clear();shadows.clear()
-    for(const g of cache.values())g.dispose()
-    cache.clear()
-  }
-  return {box,tube,ball,ring,hose,shadow,bean,beanGeo,bake}
-}
 
 // 展示架上的小图纸用立起来的有孔豆子排成。
 function sample(b,p,x,y,z,style,size=1){
@@ -182,7 +65,8 @@ function shell(b,root,hot){
   box(room,'#d6b799',[0,0,-.212],[10.21,7.83,.261],.087)
   box(room,'#a59488',[0,0,-.077],[10.083,7.711,.124],.042)
   for(let i=0;i<8;i++)for(let j=0;j<6;j++){
-    box(room,['#c7c5c2','#cecbc8','#c8c8c8','#d1cbc4'][(i+j*3)%4],[(i-3.5)*1.25,(j-2.5)*1.2666,-.033],[1.239,1.257,.066],.014)
+    const tile=hot?['#c7c5c2','#cecbc8','#c8c8c8','#d1cbc4']:['#f6dec7','#eec69c','#f5d4af','#eacba9']
+    box(room,tile[(i+j*3)%4],[(i-3.5)*1.25,(j-2.5)*1.2666,-.033],[1.239,1.257,.066],.014)
   }
   // 水磨石的细碎斑点用同一张三角形网格，保持固定随机种子。
   const flakes=new T.BufferGeometry(),pts=[],cols=[]
@@ -203,14 +87,14 @@ function shell(b,root,hot){
   for(const s of [-1,1]){
     const d=s<0?5.08:3.16
     box(room,sage,[s*4.965,3.8-d*.5,2.647],[.24,d,5.307],.044)
-    box(room,'#aaa197',[s*4.882,3.8-d*.5,.622],[.22,d,1.25],.028)
+    box(room,hot?'#aaa197':'#bd8662',[s*4.882,3.8-d*.5,.622],[.22,d,1.25],.028)
     box(room,ivory,[s*4.923,3.8-d,2.681],[.314,.241,5.383],.037)
     box(room,ivory,[s*4.923,3.79-d*.5,5.278],[.358,d+.2,.231],.048)
     box(room,'#b19b8a',[s*4.92,1.05,.18],[.23,5.61,.366],.042)
   }
   for(let i=0;i<10;i++){
     const x=i-4.5
-    box(room,'#c4b7a6',[x,3.619,.66],[.986,.127,1.273],.023)
+    box(room,hot?'#c4b7a6':i%2?'#efb679':'#eaae72',[x,3.619,.66],[.986,.127,1.273],.023)
     for(const a of [-1,1])tube(room,steel,[x+.403*a,3.54,1.16],.029,.026,1,front)
   }
   box(room,'#a58b77',[0,3.542,.103],[9.73,.148,.215],.025)
@@ -221,7 +105,12 @@ function shell(b,root,hot){
   for(const x of [-4.45,-1.574,1.574,4.45])box(room,ivory,[x,3.013,5.085],[.125,.979,.115],.015)
   for(const x of [-3.895,-1.321,1.321,3.895]){
     tube(room,iron,[x,2.622,4.842],.026,.398,1)
-    tube(room,'#f1e5d4',[x,2.622,4.607],.252,.216,0,zero,.096)
+    if(!hot){
+      tube(room,brass,[x,2.622,4.762],.089,.118,1)
+      ring(room,honey,[x,2.622,4.715],.1,.019)
+      tube(room,ivory,[x,2.622,4.577],.255,.148,0,zero,.128)
+    }
+    tube(room,hot?'#f1e5d4':Math.abs(x)>3?teal:rose,[x,2.622,4.607],.252,.216,0,zero,.096)
     ring(room,'#ffe3a3',[x,2.622,4.491],.234,.022,3)
     ball(room,'#fff5bb',[x,2.622,4.483],[.132,.132,.108],3)
     softLight(room,x,3.648,4.11,1.03,1.216,.176)
@@ -287,11 +176,26 @@ function consoleDesk(b,root,hot){
   const o=group(root,'机械控制台',2.719,.158,0)
   const {box,tube,shadow,ring}=b
   shadow(o,0,0,.016,.936,.772)
-  box(o,iron,[0,0,.104],[1.104,.99,.201],.065,1)
-  box(o,pale,[0,0,.73],[1.058,.927,1.22],.1,1)
+  box(o,hot?iron:petrol,[0,0,.104],[1.104,.99,.201],.065,1)
+  box(o,hot?pale:teal,[0,0,.73],[1.058,.927,1.22],.1,1)
+  if(!hot){
+    box(o,petrol,[0,-.434,.659],[.897,.132,.772],.058)
+    box(o,ivory,[0,-.468,.678],[.826,.112,.683],.05)
+    badge(b,o,rose,0,-.534,.767,.181,true)
+    for(let i=-2;i<=2;i++)tube(o,navy,[i*.106,-.527,.475],.027,.021,0,front)
+  }
   const panel=group(o,'倾斜控制面板',0,-.189,1.38)
   panel.rotation.x=.47
-  box(panel,steel,[0,0,0],[1.129,1.053,.213],.071,1)
+  box(panel,hot?steel:ivory,[0,0,0],[1.129,1.053,.213],.071,hot?1:0)
+  if(!hot){
+    box(panel,honey,[0,0,-.081],[1.168,1.101,.157],.073,1)
+    for(const s of [-1,1])for(const k of [-1,1])tube(panel,brass,[s*.489,k*.44,.108],.022,.021,1)
+    for(let j=0;j<9;j++){
+      const a=.58*(j-4)
+      box(panel,petrol,[.286+.155*sin(a),-.216+.155*cos(a),.112],[.016,.046,.012],0,0,[0,0,-a])
+    }
+    box(panel,honey,[.287,-.16,.23],[.016,.061,.013],.005)
+  }
   box(panel,black,[-.159,.103,.109],[.526,.431,.069],.03)
   box(panel,'#265466',[-.159,.103,.151],[.469,.361,.042],.021)
   for(let i=0;i<4;i++)box(panel,'#91ecce',[-.326+i*.106,.028+i*.029,.182],[.063,.095+i*.058,.011],.005)
@@ -300,7 +204,7 @@ function consoleDesk(b,root,hot){
   ring(panel,iron,[.286,-.216,.13],.103,.025)
   tube(panel,black,[.286,-.216,.169],.091,.116)
   for(let i=0;i<3;i++)tube(panel,[mint,gold,rose][i],[-.346+.16*i,-.257,.125],.049,.081)
-  for(let i=0;i<5;i++)box(o,iron,[.301-.151*i,-.465,.408],[.082,.034,.19],.014,1)
+  if(hot)for(let i=0;i<5;i++)box(o,iron,[.301-.151*i,-.465,.408],[.082,.034,.19],.014,1)
   b.hose(o,iron,[[-.382,.129,.949],[-.684,.128,.944],[-.791,.129,.807],[-.797,.142,.315]],.055)
   return o
 }
@@ -311,7 +215,7 @@ function shelf(b,root,hot){
   const {box,tube,shadow,ball}=b
   shadow(o,0,0,.012,1.682,.98,.25)
   for(const i of [-1,1])for(const j of [-1,1]){
-    tube(o,steel,[i*1.199,j*.42,1.368],.057,2.602,1)
+    tube(o,hot?steel:petrol,[i*1.199,j*.42,1.368],.057,2.602,1)
     ball(o,iron,[i*1.199,j*.42,.116],.113)
     ball(o,gold,[i*1.199,j*.42,2.662],.068)
   }
@@ -356,46 +260,75 @@ function makeBoard(b,o,api,hot){
   const board=group(o,'实际拼豆底板'),filled=[],cells=[]
   const base=new T.Mesh(boardGeometry(shape,w*step,h*step),new T.MeshStandardMaterial({color:ivory}))
   base.name='底板外壳';base.receiveShadow=base.castShadow=true
-  const pegGeo=new T.CylinderGeometry(.152,.176,.35,8).rotateX(PI/2)
-  const pins=new T.InstancedMesh(pegGeo,new T.MeshStandardMaterial({color:'#e6d7bd'}),w*h)
-  const mat=new T.MeshStandardMaterial({roughness:.34})
-  const beads=new T.InstancedMesh(b.beanGeo(w*h>640?8:14).clone(),mat,w*h)
+  const surface=w*h>1600?denseBoard(board,w,h,step,api.colors):null
+  let beads,pins
   const matrix=new T.Matrix4(),rgb=new T.Color()
-  pins.name='底板定位柱';beads.name='真实色号 · 拼豆阵列'
-  pins.receiveShadow=beads.receiveShadow=true
-  beads.castShadow=true;beads.frustumCulled=false
-  board.add(base,pins,beads)
+  board.add(base)
+  if(!surface){
+    const pegGeo=new T.CylinderGeometry(.152,.176,.35,8).rotateX(PI/2)
+    pins=new T.InstancedMesh(pegGeo,new T.MeshStandardMaterial({color:'#e6d7bd'}),w*h)
+    beads=new T.InstancedMesh(b.beanGeo(w*h>640?8:14).clone(),new T.MeshStandardMaterial({roughness:.34}),w*h)
+    pins.name='底板定位柱';beads.name='真实色号 · 拼豆阵列'
+    pins.receiveShadow=beads.receiveShadow=true
+    beads.castShadow=true;beads.frustumCulled=false
+    board.add(pins,beads)
+  }
+  const byKey=new Array(w*h)
   // 由主程序判断每格能否使用，按逐行折返顺序排好定位柱。
   function placePins(){
-    cells.length=0
+    cells.length=0;byKey.fill(null)
     for(let j=0;j<h;j++)for(let k=0;k<w;k++){
       const i=j%2?w-1-k:k
       if(api.boardOK&&!api.boardOK(i,j,w,h,shape))continue
       const x=(i-(w-1)*.5)*step,y=((h-1)*.5-j)*step
-      pins.setMatrixAt(cells.length,matrix.makeScale(step,step,step).setPosition(x,y,.175*step))
-      cells.push({x,y,i,j})
+      pins?.setMatrixAt(cells.length,matrix.makeScale(step,step,step).setPosition(x,y,.175*step))
+      const key=j*w+i
+      byKey[key]={x,y,i,j,key}
+      cells.push(byKey[key])
     }
+    if(!pins)return
     pins.count=cells.length;pins.instanceMatrix.needsUpdate=true
     pins.boundingSphere=null;pins.boundingBox=null
   }
   // 布局单独保存，手动移动实物时不改工坊原稿。
+  let fixed=0
   function redraw(next,placed=[]){
     if(next!==undefined){
       if(!Array.isArray(next)||next.length!==h||next.some(row=>row?.length!==w))return false
       grid=next.map(row=>row.slice())
     }
     filled.length=0
-    const order=placed.length?new Map(placed.map((key,i)=>[key,i])):null
-    // 手工拼好的按落豆顺序排在前面，后面仍按逐行折返的顺序运行。
-    const keys=order?cells.slice().sort((a,b)=>(order.get(a.j*w+a.i)??w*h)-(order.get(b.j*w+b.i)??w*h)):cells
-    for(const {x,y,i,j} of keys){
-      const id=grid[j][i]
-      if(id==null)continue
-      const color=api.colors[id]||mint
-      beads.setMatrixAt(filled.length,matrix.makeScale(step*.989,step*.989,step).setPosition(x,y,.389*step))
-      beads.setColorAt(filled.length,rgb.set(color))
-      filled.push({x,y,color,key:j*w+i})
+    // 先按手工顺序入队，再沿板面折返补入剩余格子，不给整幅大图排序。
+    const used=new Uint8Array(w*h)
+    function append(cell){
+      if(!cell||used[cell.key])return
+      const id=grid[cell.j][cell.i]
+      if(id==null)return
+      cell.id=id;cell.color=api.colors[id]||mint
+      if(beads){
+        beads.setMatrixAt(filled.length,matrix.makeScale(step*.989,step*.989,step).setPosition(cell.x,cell.y,.389*step))
+        beads.setColorAt(filled.length,rgb.set(cell.color))
+      }
+      used[cell.key]=1
+      filled.push(cell)
     }
+    for(const key of placed)append(byKey[key])
+    fixed=filled.length
+    if(surface&&!hot){
+      // 大图让宽夹头一次覆盖一条窄带。一个工作循环只横扫约十八次，避免每秒左右跳动几十次。
+      const band=Math.ceil(h/18)
+      for(let j=0;j<h;j+=band){
+        const end=min(h,j+band),center=step*(h-j-end)*.5
+        for(let k=0;k<w;k++){
+          const x=j/band%2?w-1-k:k
+          for(let y=j;y<end;y++){
+            const cell=byKey[y*w+x]
+            if(cell){cell.track=center;append(cell)}
+          }
+        }
+      }
+    }else for(const cell of cells)append(cell)
+    if(surface){surface.rebuild(cells,filled,fixed);return true}
     beads.count=filled.length;beads.instanceMatrix.needsUpdate=true
     if(beads.instanceColor)beads.instanceColor.needsUpdate=true
     beads.boundingSphere=null;beads.boundingBox=null
@@ -412,11 +345,24 @@ function makeBoard(b,o,api,hot){
     return true
   }
   placePins();redraw()
-  return {beads,pins,filled,step,setShape,redraw}
+  function setCount(count){
+    if(surface)surface.setCount(count)
+    else beads.count=count
+  }
+  function fuse(f){
+    if(surface)return surface.fuse(f)
+    beads.scale.z=1-.318*f
+    pins.scale.z=1-.267*f
+  }
+  function swap(a,c,copy){
+    grid[a.y][a.x]=copy[a.y][a.x];grid[c.y][c.x]=copy[c.y][c.x]
+    surface.swap(a.y*w+a.x,c.y*w+c.x)
+  }
+  return {beads,surface,filled,step,setShape,redraw,setCount,fuse,get fixed(){return fixed},swap}
 }
 
 // 金属机身、滑台、脚垫和进料导轨都是实心几何。
-function bench(b,o,hot){
+function bench(b,o){
   const {box,tube,ring}=b
   for(const sign of [-1,1]){
     for(const v of [-1,1])tube(o,black,[sign*1.297,v*1.074,.108],.153,.188)
@@ -427,7 +373,7 @@ function bench(b,o,hot){
     box(o,pale,[sign*1.638,.006,1.061],[.126,2.733,.156],.046,1)
   }
   box(o,iron,[0,0,.23],[3.143,2.875,.205],.091,1)
-  box(o,hot?steel:'#96bac3',[0,0,.613],[3.212,2.933,.799],.156,1)
+  box(o,teal,[0,0,.613],[3.212,2.933,.799],.156,1)
   box(o,black,[0,0,.956],[2.812,2.657,.166],.079,1)
   box(o,pale,[0,-1.456,.748],[2.875,.126,.209],.048,1)
   box(o,iron,[0,-1.477,.429],[1.732,.072,.24],.03,1)
@@ -442,103 +388,13 @@ function bench(b,o,hot){
   }
 }
 
-// 圆角钢梁使用连续拱形截面，正面边缘带一圈倒角。
-function arch(b,o){
-  const path=new T.Shape()
-  path.moveTo(-2.071,.129);path.lineTo(-2.071,3.096)
-  path.quadraticCurveTo(-2.071,3.686,-1.491,3.686)
-  path.lineTo(1.491,3.686);path.quadraticCurveTo(2.071,3.686,2.071,3.096)
-  path.lineTo(2.071,.129);path.lineTo(1.611,.129);path.lineTo(1.611,2.892)
-  path.quadraticCurveTo(1.611,3.154,1.342,3.154)
-  path.lineTo(-1.342,3.154);path.quadraticCurveTo(-1.611,3.154,-1.611,2.892)
-  path.lineTo(-1.611,.129);path.closePath()
-  const geo=new T.ExtrudeGeometry(path,{depth:1.195,bevelEnabled:true,bevelSize:.062,bevelThickness:.066,bevelSegments:4,curveSegments:10}).rotateX(PI/2)
-  const frame=new T.Mesh(geo,new T.MeshStandardMaterial({color:'#adb3b8',roughness:.28,metalness:.46}))
-  frame.position.y=1.202;frame.name='热压机 · 整体拱架';frame.castShadow=frame.receiveShadow=true
-  o.add(frame)
-  for(const s of [-1,1]){
-    b.box(o,iron,[s*1.855,.596,.153],[.685,1.502,.277],.074,1)
-    b.box(o,black,[s*1.862,.594,2.89],[.564,1.317,.033],.014,1)
-    for(const z of [.521,1.782,2.726])b.tube(o,iron,[s*1.85,-.072,z],.054,.048,1,front)
-    b.tube(o,bronze,[s*1.843,-.081,2.277],.132,.065,1,front)
-    b.tube(o,gold,[s*1.843,-.124,2.277],.095,.065,3,front)
-    b.ring(o,pale,[s*1.843,-.147,2.277],.107,.012,1,front)
-    softLight(o,s*1.843,-.166,2.277,.309,.309,.44)
-    b.box(o,pale,[s*1.697,-.071,1.482],[.035,.027,2.283],.012,1)
-    b.box(o,iron,[s*1.861,-.073,1.056],[.163,.047,.511],.019,1)
-    for(let i=0;i<3;i++)b.box(o,[bronze,gold,rose][i],[s*1.861,-.104,.927+i*.136],[.099,.026,.073],.009)
-    b.box(o,'#d18a52',[s*1.535,.489,1.861],[.052,.837,1.953],.021,1)
-  }
-  b.box(o,iron,[0,.614,3.112],[1.649,.843,.153],.057,1)
-  b.tube(o,steel,[-.239,.569,3.79],.498,.118,1)
-  b.tube(o,'#d2f3f5',[-.239,.569,4.132],.446,.64,2)
-  b.ring(o,ivory,[-.239,.569,4.451],.442,.024,1)
-  b.ring(o,pale,[-.239,.569,3.875],.444,.018,1)
-  b.box(o,'#fff9ed',[-.461,.191,4.191],[.037,.028,.398],.012,2)
-  b.box(o,'#fff9ed',[-.415,.159,4.264],[.019,.028,.236],.008,2)
-  b.tube(o,iron,[-.239,.569,4.058],.157,.433,1)
-  b.hose(o,pale,[[.083,.568,4.281],[.723,.568,4.281],[.944,.568,4.157],[.976,.568,3.784]],.078)
-  b.tube(o,iron,[.977,.569,3.804],.163,.169,1)
-  b.hose(o,steel,[[-2.066,.703,2.339],[-2.356,.704,2.339],[-2.491,.704,2.193],[-2.491,.703,.421],[-2.378,.699,.309],[-1.864,.688,.309]],.089)
-  for(const z of [.684,1.466,1.987])b.tube(o,iron,[-2.49,.703,z],.119,.09,1)
-}
-
-// 抽屉送入之后压头下降，加热时灯亮、孔隙缩小，再开仓推出成品。
+// 室内托盘装入玩家的真实拼豆底板，合模高度跟随实际豆粒尺寸。
 function press(b,o,api){
-  bench(b,o,true);arch(b,o)
-  const {box,tube,hose}=b
-  const tray=group(o,'进出仓滑动托盘',0,-.474,1.342)
-  box(tray,steel,[0,0,-.222],[2.802,2.621,.193],.092,1)
-  box(tray,gold,[0,0,-.142],[2.636,2.436,.082],.034)
-  const {beads,pins,step}=makeBoard(b,tray,api,true)
-  const upper=group(o,'热压块',0,.447,2.672)
-  box(upper,steel,[0,0,.15],[2.742,2.434,.304],.099,1)
-  box(upper,iron,[0,0,-.016],[2.652,2.399,.119],.056,1)
-  box(upper,gold,[0,0,-.083],[2.588,2.369,.042],.018,3)
-  for(const i of [-1,1])tube(upper,pale,[i*1.14,-1.218,.136],.064,.052,1,front)
-  box(upper,iron,[0,-1.218,.149],[.774,.058,.146],.031,1)
-  for(let i=-3;i<=3;i++)box(upper,gold,[i*.092,-1.254,.151],[.058,.021,.078],.009,3)
-  tube(upper,iron,[0,0,.361],.451,.161,1)
-  tube(upper,pale,[0,0,.467],.329,.128,1)
-  const piston=group(o,'压力活塞',0,.466,3.172)
-  tube(piston,steel,[0,0,-.5],.233,1.043,1)
-  for(const s of [-1,1])tube(piston,iron,[s*.767,.151,-.506],.067,1.203,1)
-  hose(o,black,[[-.341,.688,3.13],[-.767,.843,2.983],[-1.123,1.022,2.659],[-1.188,1.211,1.623]],.039)
-  const lamp=new T.PointLight(0xff7822,0,3.92,1.7)
-  lamp.position.set(0,-.874,1.632);o.add(lamp)
-  const heat=new T.Mesh(new RoundedBoxGeometry(2.592,2.36,.044,1,.017),new T.MeshBasicMaterial({color:'#ffad28'}))
-  heat.position.z=-.112;upper.add(heat)
-  const glow=softLight(upper,0,-1.269,-.106,1.78,.436,.307)
-  const veil=new T.Mesh(new T.BoxGeometry(3.047,.047,1.733),new T.MeshStandardMaterial({color:'#ffcc70',transparent:true,opacity:.15,depthWrite:false}))
-  veil.position.set(0,-.866,2.202);o.add(veil)
-  const steam=[]
-  const mist=new T.SphereGeometry(1,9,7)
-  for(let i=0;i<10;i++){
-    const puff=new T.Mesh(mist,new T.MeshBasicMaterial({color:'#fff4d7',transparent:true,depthWrite:false,opacity:0}))
-    o.add(puff);steam.push(puff)
-  }
-  // 所有阶段都按同一进度计算，暂停和恢复不会偏离原图。
-  return (time,p)=>{
-    const inside=ease(p/.18)-ease((p-.816)/.184)
-    const guard=ease((p-.142)/.129)-ease((p-.702)/.119)
-    const down=ease((p-.249)/.165)-ease((p-.579)/.157)
-    const hot=ease((p-.265)/.129)-ease((p-.676)/.141)
-    tray.position.y=-.474+inside*.914
-    upper.position.z=2.631-down*(1.134-min(.19,step*.52))
-    piston.scale.z=max(.05,3.189-upper.position.z-.421)
-    veil.visible=guard>.01;veil.scale.z=guard;veil.position.z=3.073-.866*guard
-    lamp.intensity=.41+hot*(5.143+.62*sin(p*80))
-    glow.material.opacity=.126+.544*hot
-    heat.material.color.setRGB(1,.316+hot*.489,.026+hot*.177)
-    const fuse=ease((p-.371)/.306)
-    beads.scale.z=1-.318*fuse;pins.scale.z=1-.267*fuse
-    for(let i=0;i<steam.length;i++){
-      const k=(p*6.1+i*.31)%1,cloud=steam[i]
-      cloud.visible=hot>.01
-      cloud.position.set((i%5-2)*.393+sin(k*6+i)*.106,-.879-.085*sin(k*4),1.42+k*1.384)
-      cloud.scale.setScalar(.087+.193*k)
-      cloud.material.opacity=hot*sin(k*PI)*.132
-    }
+  const model=createPress({room:true})
+  o.add(model.root)
+  const {fuse,step}=makeBoard(b,model.tray,api,true)
+  return (time,progress)=>{
+    fuse(model.update(time,progress,step))
   }
 }
 
@@ -547,17 +403,22 @@ function conveyor(b,o){
   const {box,tube,hose,shadow}=b
   const belt=group(o,'进料流水线',-2.749,-.067,0)
   shadow(belt,0,0,.012,.928,2.364)
-  box(belt,iron,[0,0,.985],[.968,3.963,.231],.103,1)
-  box(belt,'#2da49f',[0,0,1.123],[.791,3.963,.163],.079)
+  box(belt,petrol,[0,0,.985],[.968,3.963,.231],.103,1)
+  box(belt,navy,[0,0,1.123],[.791,3.963,.163],.079)
   const rollers=[]
   for(const s of [-1,1]){
-    box(belt,pale,[s*.442,0,1.141],[.092,4.067,.215],.043,1)
+    box(belt,ivory,[s*.442,0,1.141],[.092,4.067,.215],.043)
+    for(let j=-3;j<=3;j++){
+      tube(belt,brass,[s*.488,j*.585,1.12],.046,.033,1,side)
+      tube(belt,navy,[s*.506,j*.585,1.12],.024,.011,1,side)
+    }
     for(const k of [-1,1]){
       tube(belt,iron,[s*.355,k*1.715,.51],.084,.909,1)
       tube(belt,steel,[s*.355,k*1.715,.071],.132,.119,1)
       tube(belt,gold,[s*.439,k*1.556,1.269],.051,.415)
     }
-    box(belt,gold,[s*.439,0,1.467],[.073,3.176,.084],.031)
+    box(belt,teal,[s*.439,0,1.467],[.073,3.176,.084],.031)
+    box(belt,'#fff1a0',[s*.439,0,1.505],[.034,3.069,.018],.008,3)
     const roll=group(belt,'滚筒',0,s*1.976,1.071)
     tube(roll,steel,[0,0,0],.129,.899,1,side)
     for(let i=0;i<4;i++){
@@ -569,7 +430,8 @@ function conveyor(b,o){
   const beads=[]
   for(let i=0;i<18;i++){
     const row=group(belt,'输送中的豆子')
-    for(let j=0;j<4;j++)b.bean(row,colors[(i%9+j%2)%8],[(j-1.5)*.167,0,0],.166)
+    for(let j=0;j<4;j++)b.bean(row,colors[(Math.floor(i*.5)+j)%8],[(j-1.5)*.174,0,0],.162)
+    box(row,petrol,[0,0,-.064],[.759,.182,.026],.011)
     beads.push(row)
   }
   // 透明球罐内分层摆放彩豆，出口留出可看见的落豆空间。
@@ -592,8 +454,20 @@ function conveyor(b,o){
     })
     hose(jar,'#fffbf6',line,r,2)
   }
-  tube(jar,pale,[0,0,3.516],.276,.091,1)
-  tube(jar,iron,[0,0,3.58],.116,.091,1)
+  tube(jar,teal,[0,0,3.516],.329,.118,1,zero,.272)
+  b.ring(jar,honey,[0,0,3.465],.32,.034,1)
+  tube(jar,brass,[0,0,3.58],.164,.121,1)
+  tube(jar,navy,[0,0,3.659],.13,.056,1)
+  b.ring(jar,brass,[0,0,2.251],.448,.052,1)
+  b.ring(jar,ivory,[0,0,2.107],.425,.033)
+  for(let j=0;j<13;j++){
+    const a=j*tau/13
+    b.ball(jar,ivory,[.451*cos(a),.451*sin(a),2.175],.033)
+  }
+  for(const [u,v,d] of [[-.32,.257,.093],[-.168,.392,.046],[.42,.256,.037]]){
+    const y=-sqrt(.72**2-u*u-v*v)
+    b.ball(jar,'#fffef5',[u,y,2.82+v],[d,d*.42,d*.663],2,[0,.54,0])
+  }
   hose(jar,steel,[[0,0,3.612],[0,.053,3.824],[-.069,.296,3.941],[-.168,.668,3.888],[-.173,.82,3.531],[-.183,.83,.428]],.067)
   tube(jar,rose,[0,0,2.172],.451,.132)
   tube(jar,mint,[0,0,2.008],.161,.211,0,zero,.389)
@@ -601,7 +475,8 @@ function conveyor(b,o){
   tube(jar,'#ceffff',[0,0,1.604],.109,.422,2)
   for(const s of [-1,1]){
     tube(jar,steel,[s*.474,0,1.591],.063,1.119,1)
-    tube(jar,rose,[s*.474,0,1.751],.082,.547)
+    tube(jar,teal,[s*.474,0,1.751],.082,.547)
+    for(const z of [1.467,2.037])tube(jar,honey,[s*.474,0,z],.101,.078,1)
     tube(jar,iron,[s*.472,0,2.119],.093,.154,1)
   }
   const falling=group(jar,'落豆')
@@ -618,35 +493,49 @@ function conveyor(b,o){
 function armRig(b,o){
   const {box,ball,tube,ring}=b
   const shoulder=new T.Vector3(1.421,1.452,1.713)
-  box(o,steel,[1.417,1.439,.783],[.852,.826,1.428],.122,1)
+  box(o,petrol,[1.417,1.439,.783],[.852,.826,1.428],.122,1)
   tube(o,black,[1.421,1.452,1.411],.393,.156)
   tube(o,ivory,[1.421,1.452,1.534],.333,.146)
   // 每段杆件以自己的起点为铰链，长度可以轻微伸缩。
-  function link(name){
+  function link(name,c){
     const p=group(o,name)
-    box(p,ivory,[0,0,.5],[.261,.267,.939],.071)
-    box(p,steel,[0,-.123,.5],[.194,.049,.674],.018,1)
-    box(p,iron,[0,.116,.5],[.103,.083,.843],.024)
-    for(const t of [.214,.786])tube(p,iron,[0,-.146,t],.044,.028,1,front)
+    box(p,c,[0,0,.5],[.321,.307,.934],.091)
+    box(p,ivory,[0,-.117,.5],[.294,.121,.83],.059)
+    box(p,petrol,[0,-.164,.5],[.181,.054,.594],.026,1)
+    box(p,navy,[0,-.186,.5],[.116,.029,.541],.014)
+    box(p,'#ffe596',[0,-.203,.5],[.052,.018,.352],.008,3)
+    for(const t of [.26,.74])tube(p,honey,[0,-.197,t],.034,.023,1,front)
+    for(const s of [-1,1]){
+      b.hose(p,brass,[[s*.106,.033,.081],[s*.188,.019,.244],[s*.19,.018,.753],[s*.11,.022,.933]],.029)
+      for(const t of [.327,.673])tube(p,navy,[s*.19,.018,t],.039,.041)
+    }
     return p
   }
   // 轴帽分层，用橙色让正在移动的关节更醒目。
   function pivot(name,k){
     const p=group(o,name);p.scale.setScalar(k)
-    tube(p,iron,zero,.218,.372,1,front)
-    tube(p,ivory,[0,-.073,0],.249,.294,0,front)
-    tube(p,gold,[0,-.217,0],.206,.102,0,front)
-    tube(p,steel,[0,-.263,0],.126,.048,1,front)
-    ring(p,iron,[0,-.289,0],.079,.012,1,front)
+    tube(p,petrol,zero,.248,.391,1,front)
+    tube(p,ivory,[0,-.073,0],.259,.324,0,front)
+    tube(p,brass,[0,-.232,0],.223,.097,1,front)
+    tube(p,honey,[0,-.286,0],.191,.039,0,front)
+    tube(p,petrol,[0,-.302,0],.137,.048,1,front)
+    ring(p,ivory,[0,-.326,0],.108,.012,0,front)
+    badge(b,p,'#ffed87',0,-.327,0,.074,false,3)
+    for(let i=0;i<6;i++){
+      const a=i*tau/6
+      tube(p,brass,[.165*sin(a),-.306,.165*cos(a)],.016,.012,1,front)
+    }
     return p
   }
-  const upper=link('合金大臂'),lower=link('合金前臂')
+  const upper=link('合金大臂',blue),lower=link('合金前臂',teal)
   const fixed=pivot('肩轴',1.114),elbow=pivot('肘轴',1),wrist=pivot('腕轴',.853)
   fixed.position.copy(shoulder)
   const claw=group(o,'分豆夹具')
-  tube(claw,steel,[0,0,-.152],.122,.226,1)
-  tube(claw,rose,[0,0,-.281],.182,.124)
-  tube(claw,mint,[0,0,-.391],.129,.106)
+  tube(claw,petrol,[0,0,-.152],.122,.226,1)
+  tube(claw,rose,[0,0,-.281],.183,.132)
+  ring(claw,honey,[0,0,-.222],.169,.024,1)
+  ring(claw,ivory,[0,0,-.338],.147,.024)
+  tube(claw,teal,[0,0,-.391],.129,.106)
   const jaws=[]
   for(const s of [-1,1]){
     const jaw=group(claw,'灵巧夹指',s*.083,0,-.415)
@@ -671,7 +560,7 @@ function armRig(b,o){
     w.set(x,y,tip+.723)
     mid.lerpVectors(shoulder,w,.5)
     const rise=sqrt(max(.309,2.451-.166*w.distanceToSquared(shoulder)))
-    mid.z+=rise;mid.x+=.286
+    mid.z+=rise;mid.x+=.61
     adjust(upper,shoulder,mid);adjust(lower,mid,w)
     elbow.position.copy(mid);wrist.position.copy(w);claw.position.copy(w)
     jaws[0].rotation.y=pinch*.286;jaws[1].rotation.y=-pinch*.286
@@ -680,30 +569,31 @@ function armRig(b,o){
 
 // 按图纸逐行折返落豆，机头伸到画板的实际格子再松开夹爪。
 function sorter(b,o,api){
-  bench(b,o,false)
-  const runBelt=conveyor(b,o),arm=armRig(b,o)
+  bench(b,o)
+  const runBelt=conveyor(b,o),arm=armRig(b,o),lights=workLights(b,o)
   const plate=group(o,'倾斜工作台',-.107,-.093,1.454)
   plate.rotation.x=.152
-  b.box(plate,steel,[0,0,-.229],[2.784,2.564,.218],.087,1)
+  b.box(plate,petrol,[0,0,-.229],[2.784,2.564,.218],.087,1)
   b.box(plate,black,[0,0,-.129],[2.626,2.458,.077],.036)
   const model=makeBoard(b,plate,api,false)
-  const {step,beads,filled}=model
+  const {step,beads,filled,surface}=model
   const tilt=plate.rotation.x,center=plate.getWorldPosition(new T.Vector3()).toArray()
   const tip=new T.Mesh(b.beanGeo(15).clone(),new T.MeshStandardMaterial({color:gold,roughness:.28}))
   tip.name='即将落下的豆子';tip.scale.setScalar(step);o.add(tip)
   // 格子中心投影到带倾角的机台上。
   function coord(cell){
-    return [plate.position.x+cell.x,plate.position.y+cell.y*cos(tilt)-step*.389*sin(tilt),plate.position.z+cell.y*sin(tilt)+step*.389*cos(tilt)]
+    const y=cell.track??cell.y
+    return [plate.position.x+cell.x,plate.position.y+y*cos(tilt)-step*.389*sin(tilt),plate.position.z+y*sin(tilt)+step*.389*cos(tilt)]
   }
   let route,stops,distance,dense,progress=0,manual=false,fixed=0
   // 待机时夹爪收在右后侧，俯视拼豆时不会挡住左上角。
-  const rest=[1.863,1.775,2.064]
+  const rest=[.867,1.546,2.075]
   // 跨越大面积空白格时分配更多时间，密集图纸则沿行平顺移动。
   function plan(){
     route=filled.slice(fixed).map(coord);distance=0
     stops=route.map(([x,y,z],i)=>{
       const prior=route[max(0,i-1)]
-      distance+=max(step,.077,Math.hypot(x-prior[0],y-prior[1],z-prior[2]))
+      distance+=max(surface?step*.12:max(step,.077),Math.hypot(x-prior[0],y-prior[1],z-prior[2]))
       return distance
     })
     dense=ease((route.length-66)/191)
@@ -727,7 +617,8 @@ function sorter(b,o,api){
     const amount=clamp((p-.078)/.844)*distance
     const count=locate(amount),start=stops[count-1]||0
     const fraction=count===route.length?1:(amount-start)/(stops[count]-start)
-    beads.count=fixed+count
+    model.setCount(fixed+count)
+    lights(filled.length?(fixed+count)/filled.length:0)
     const motion=ease(p/.078)-ease((p-.922)/.078)
     const current=route[min(count,route.length-1)]||rest
     const last=route[max(0,count-1)]||rest
@@ -736,7 +627,7 @@ function sorter(b,o,api){
     const x=rest[0]+(last[0]+(current[0]-last[0])*phase-rest[0])*motion
     const y=rest[1]+(last[1]+(current[1]-last[1])*phase-rest[1])*motion
     const z=rest[2]+(last[2]+(current[2]-last[2])*phase-rest[2])*motion
-    const lift=(.073+(.116-.109*dense)*sin(PI*fraction))*motion
+    const lift=(.073+(surface?0:.116-.109*dense)*sin(PI*fraction))*motion
     arm(x,y,z+lift,motion*(1-ease((fraction-.692)/.287))*(1-dense*.94))
     tip.visible=count<route.length&&p>0
     if(tip.visible){
@@ -762,27 +653,31 @@ function sorter(b,o,api){
   // 手工和自动共用同一批实体豆子，只把还没放好的格子交给机械臂。
   function arrange(placed,byHand=false){
     model.redraw(undefined,placed)
-    const keys=new Set(placed)
-    fixed=filled.filter(cell=>keys.has(cell.key)).length
+    fixed=model.fixed
     manual=false;plan();run(0,0)
     manual=byHand
-    return {beads,plate}
+    return {beads,plate,surface}
   }
-  return {run,board:{center,step,tilt,setShape,redraw,arrange}}
+  function swap(a,c,grid){
+    if(surface&&progress===1)model.swap(a,c,grid)
+    else redraw(grid)
+  }
+  return {run,board:{center,step,tilt,lift:surface?.769:.65,setShape,redraw,arrange,swap}}
 }
 
 // 两间机器房共用门口、控制台和走道，只有主机与货架内容不同。
 export function createMillRoom(api,isPress){
   const root=group(null,isPress?'热压定型间':'拼豆工坊')
-  const b=builder(root)
+  const b=builder()
   shell(b,root,isPress)
-  const machine=group(root,isPress?'热压定型机':'拼豆工作台',-.118,.337,0)
+  const helper=isPress?null:millHelper(b,root)
+  const machine=group(root,isPress?'热压定型机':'拼豆工作台',-.118,isPress?.759:.337,0)
   const consoleUnit=consoleDesk(b,root,isPress),rack=shelf(b,root,isPress)
   const {run,board}=isPress?{run:press(b,machine,api),board:null}:sorter(b,machine,api)
   const spots=[
     {id:'run',label:isPress?'开始定型':'手工拼豆',p:[-.15,-1.05,1.548],walk:[-.12,-2.112],object:machine},
     {id:'manual',label:isPress?'定型控制台':'手动微调',p:[2.721,-.107,1.939],walk:[2.643,-1.542],object:consoleUnit},
-    {id:'shelf',label:isPress?'成品展示架':'材料架',p:[3.57,2.38,3.254],walk:[4.122,.151],object:rack}
+    {id:'shelf',label:isPress?'成品展示架':'材料架',p:isPress?[4.25,2.76,3.254]:[3.57,2.38,3.254],walk:[4.122,.151],object:rack}
   ]
   b.bake()
   let previous=0
@@ -791,8 +686,9 @@ export function createMillRoom(api,isPress){
     const p=clamp(event?.progress||0)
     if(event?.id==='run')previous=p
     run(time,previous)
+    helper?.(time,previous)
     const tap=event?.active?sin(p*PI):0
-    rack.position.y=2.678-(event?.id==='shelf'?tap*.216:0)
+    rack.position.y=(isPress?3.093:2.678)-(event?.id==='shelf'?tap*.216:0)
     consoleUnit.rotation.x=event?.id==='manual'?tap*.046:0
   }
   update()

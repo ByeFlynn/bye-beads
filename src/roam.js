@@ -2,6 +2,7 @@ import {cloudPass} from './clouds.js'
 import {createToy} from './toys.js'
 import {createBreeze} from './breeze.js'
 import {createWorkshops} from './workshops.js'
+import {neighbors} from './neighbors.js'
 import * as T from 'three'
 import backImage from '../assets/rear.webp'
 import model from '../assets/isle.gz'
@@ -80,18 +81,18 @@ export async function createRoam(canvas,still){
     const mesh=new T.Mesh(geo,mat)
     mesh.receiveShadow=true;mesh.castShadow=!i;scene.add(mesh)
   })
-  const workshops=createWorkshops(scene.children.find(m=>m.isMesh).geometry)
+  const glass=scene.children.find(o=>o.isMesh&&o.material.transparent)
+  const workshops=createWorkshops(scene.children.find(m=>m.isMesh).geometry,glass?.geometry)
   const sea=new T.Mesh(new T.PlaneGeometry(260,260).translate(0,0,-.91),new T.MeshLambertMaterial({color:0x6ab1cb}))
   sea.receiveShadow=true
   scene.add(sea)
   // 为正、背面各保留一张深度图，避免把正门上的装饰投到房子背后。
   const baseCam=cameraSetup().camera,reverse=cameraSetup()
   reverse.aim(180)
-  const glass=scene.children.find(o=>o.isMesh&&o.material.transparent)
   // 深度沿用完整模型，红色通道记录活动零件的原像素，移开后露出真实背景。
   const plain=new T.MeshBasicMaterial({side:T.DoubleSide,color:0})
   const stencil=new T.Scene()
-  stencil.add(workshops.rig)
+  stencil.add(workshops.rig,workshops.retired)
   stencil.overrideMaterial=new T.MeshBasicMaterial({side:T.DoubleSide})
   scene.overrideMaterial=plain
   // 只记录可见的表面。深度和颜色共用同一视角，转到侧面时由实时光照补足。
@@ -177,17 +178,16 @@ export async function createRoam(canvas,still){
         float blend=.925*min(1.,frontWeight+rearWeight);
         if(water)blend*=seaInk;
         outgoingLight=mix(outgoingLight,illuminated,blend);
-        // 零件后面没有正面烘焙信息，机舱深处保留遮光，靠近炉口的内壁接收暖色反光。
+        // 零件后面的草地没有正面烘焙信息，用草地底色补足。
         float hidden=texture2D(frontCut,f.xy).r*smoothstep(.00055,.0015,f.z-texture2D(frontZ,f.xy).r);
-        if(hidden>0. && !water){
-          vec2 q=objectP.xy-vec2(5.549,-5.913);
-          float depth=dot(q,vec2(.454,.891));
-          float inside=(1.-smoothstep(1.25,1.75,length(q)))*max(smoothstep(.83,1.1,objectP.z),smoothstep(.13,.47,depth));
-          float heat=exp(-3.6*abs(objectP.z-1.24));
-          vec3 cabin=outgoingLight*vec3(.115,.081,.075)+vec3(.13,.035,.005)*heat;
-          cabin*=1.-.61*smoothstep(-.25,1.,depth);
-          outgoingLight=mix(outgoingLight,cabin,inside*hidden);
-          if(plant>.5 && objectP.y>0.)outgoingLight=mix(outgoingLight,vec3(.31,.285,.095)*(1.+.55*fiber),hidden*.78);
+        if(hidden>0. && !water && plant>.5 && objectP.y>0.)
+          outgoingLight=mix(outgoingLight,vec3(.31,.285,.095)*(1.+.55*fiber),hidden*.78);
+        // 新工坊让出的路面和花丛在旧底图中被遮住，补回相邻地面的颜色。
+        if(hidden>0. && objectP.x>1.8 && objectP.y<0. && !water){
+          if(abs(objectP.z-.05)<.004)
+            outgoingLight=mix(outgoingLight,vec3(.714,.386,.374)*(1.+fiber*.055),hidden);
+          if(plant>.5 && objectP.z>.14)
+            outgoingLight*=mix(vec3(1.),vec3(.67,.622,.76),hidden);
         }
         #include <opaque_fragment>
       `)
@@ -199,16 +199,17 @@ export async function createRoam(canvas,still){
   plate.texture.colorSpace=T.SRGBColorSpace
   const frameScene=new T.Scene(),viewCam=baseCam.clone()
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{stillMap:{value:baked},moving:{value:front.rt.texture},wall:{value:plate.texture},surface:{value:plate.depthTexture},area:{value:new T.Vector4()},baseMix:{value:1}},
+    uniforms:{stillMap:{value:baked},moving:{value:front.rt.texture},wall:{value:plate.texture},surface:{value:plate.depthTexture},area:{value:new T.Vector4()},framing:{value:new T.Vector2(1,0)},baseMix:{value:1}},
     vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader:`varying vec2 v; uniform vec4 area;uniform sampler2D wall,surface,stillMap,moving;uniform float baseMix;
+    fragmentShader:`varying vec2 v; uniform vec4 area;uniform vec2 framing;uniform sampler2D wall,surface,stillMap,moving;uniform float baseMix;
     void main(){
       vec2 p=v*area.zw+area.xy;
       vec3 clr=texture2D(wall,p).rgb;
-      float e=min(min(p.x,1.-p.x),min(p.y,1.-p.y));
-      float f=smoothstep(.0,.046,e)*(1.-smoothstep(.90,.966,p.y));
-      float fixedPart=1.-smoothstep(.01,.48,texture2D(moving,p).r);
-      clr=mix(clr,texture2D(stillMap,p,-.55).rgb,f*baseMix*fixedPart);
+      vec2 ink=(p-.5+vec2(0.,framing.y))*framing.x+.5;
+      float e=min(min(ink.x,1.-ink.x),min(ink.y,1.-ink.y));
+      float f=smoothstep(.0,.046,e)*(1.-smoothstep(.90,.966,ink.y));
+      float fixedPart=1.-smoothstep(.01,.48,texture2D(moving,ink).r);
+      clr=mix(clr,texture2D(stillMap,ink,-.55).rgb,f*baseMix*fixedPart);
       float edge=smoothstep(.33,.72,length((v-.5)*vec2(.88,1.05)));
       gl_FragColor=vec4(clr*(1.-.13*edge),1.);
       gl_FragDepth=texture2D(surface,p).r;
@@ -216,14 +217,15 @@ export async function createRoam(canvas,still){
     }`
   }))
   quad.frustumCulled=false;frameScene.add(quad)
-  // 角色、车辆和花园共用室外的光照与朝向，影子跟随脚和轮子。
+  // 角色、车辆和水上乐园共用室外的光照与朝向，影子跟随脚和轮子。
   const life=new T.Scene(),toys=[0,1,2].map(createToy),garden=createBreeze()
   const key=new T.DirectionalLight(0xffefd6,2.15)
   key.position.set(-9,3,13)
   key.castShadow=true;key.shadow.mapSize.set(1024,1024)
   Object.assign(key.shadow.camera,{left:-13,right:13,top:12,bottom:-12,near:.25,far:38})
   key.shadow.normalBias=.017;key.shadow.bias=-.0003;key.shadow.radius=3
-  life.add(sky.clone(),key,key.target,garden.root,workshops.rig,workshops.details)
+  const county=neighbors(),motion=matchMedia('(prefers-reduced-motion: reduce)')
+  life.add(sky.clone(),key,key.target,garden.root,workshops.rig,workshops.details,county.root)
   const catchLight=new T.Mesh(new T.PlaneGeometry(24,20),new T.ShadowMaterial({opacity:.215,color:0x573248,depthWrite:false}))
   catchLight.position.z=.074;catchLight.receiveShadow=true;life.add(catchLight)
   const contacts=toys.map((toy,i)=>{
@@ -264,7 +266,9 @@ export async function createRoam(canvas,still){
     }
     // 采用窗口在完整画幅中的位置作为透视偏移，脚底和岛上坐标严格对齐。
     viewCam.copy(camera)
-    viewCam.setViewOffset(w,h,-X,-Y,W,H)
+    const top=camera.view?.offsetY||0
+    viewCam.setViewOffset(w,h,-X,-Y+top*h,W,H)
+    quad.material.uniforms.framing.value.set(1/camera.zoom,-top)
     quad.material.uniforms.area.value.set(-X/w,1+(Y-H)/h,W/w,H/h)
     quad.material.uniforms.baseMix.value=Math.exp(-9*(Math.abs(yaw)+Math.abs(pitch)+depth*12))
     toys.forEach((a,i)=>{
@@ -276,6 +280,7 @@ export async function createRoam(canvas,still){
     })
     garden.update(time,dt,theme)
     workshops.update(time)
+    county.update(motion.matches?1.55:time)
     renderer.clear()
     renderer.render(frameScene,viewCam)
     if(time-lastTime>1/30){renderer.shadowMap.needsUpdate=true;lastTime=time}

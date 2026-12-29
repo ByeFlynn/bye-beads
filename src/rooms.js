@@ -17,7 +17,7 @@ const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n))
 const ease=n=>{n=clamp(n);return n*n*(3-2*n)}
 const mix=(a,b,t)=>a+(b-a)*t
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b))
-const badges={library:'book',draw:'pencil',drafts:'heart',import:'image',parts:'gift',beans:'grid',bag:'bag',supply:'truck',run:'play',manual:'grid',shelf:'box'}
+const badges={photo:'camera',library:'book',draw:'pencil',drafts:'heart',import:'image',parts:'gift',beans:'grid',bag:'bag',supply:'truck',run:'play',manual:'grid',shelf:'box'}
 let renderer
 // 进出房间共用一个绘图上下文，物件和动画状态仍按房间分开。
 function getRenderer(){
@@ -122,7 +122,7 @@ export function mountRoom(root,api,id,params={}){
     }else if(mode==='adjust'){
       bar='<span class="moveTip">点选或拖动拼豆换位置</span>'+btn('undo','撤销','undo')+btn('accept','调好啦','check','primary')
     }else if(craft){
-      bar=btn('library','选图纸','book')+btn('draw',state.draft?'继续拼豆':'在桌上拼豆','pencil','primary')+btn('import','导入图片','image')
+      bar=btn('library','选图纸','book')+btn('photo','图片变拼豆','camera','primary')+btn('draw',state.draft?'继续创作':'自由创作','pencil')
     }else if(shop){
       bar=head+btn('air','空中选材','sparkles')+(n?btn('supply',missing?'补齐并装车':'装车配送','truck','primary'):btn('beans','挑选彩豆','grid','primary'))+btn('bag','背包','bag')
     }else if(done&&!press){
@@ -144,7 +144,6 @@ export function mountRoom(root,api,id,params={}){
     body.scrollTop=0
     const stop=craft?mountEditor(body,api,{}):mountShop(body,api,{order:params.order,bag:mode==='bag',tab:mode})
     panel=()=>{stop?.();body.replaceChildren()}
-    if(mode==='import')body.querySelector('.be-upload')?.click()
     if(mode==='drafts')body.querySelector('.be-archive')?.click()
   }
   // 关闭二级界面时保留上次的站位。
@@ -178,6 +177,7 @@ export function mountRoom(root,api,id,params={}){
     if(!alive)return
     busy=false;cheer=.6;spot=null
     if(code==='draw')return openDesk()
+    if(code==='photo'||code==='import')return go('studio',{panel:true,show:'photo'})
     if(code==='hand'){
       action=null;holding=true;hud();return
     }
@@ -189,14 +189,17 @@ export function mountRoom(root,api,id,params={}){
     }
     if(code==='manual'){
       if(!tool){anchors.hidden=false;return go('studio')}
-      mode=done?'adjust':'shape';action=null;hud();return
+      mode=done?'adjust':'shape';action=null;hud()
+      if(done)tool.zoomIn()
+      return
     }
     if(code==='shelf')return go(press?'gallery':'shop',{bag:!press})
     if(code==='supply'&&count())return supply()
     if(code.startsWith('bin')){
       const bin=kit.bins[+code.slice(3)]
-      api.stock({[bin.color]:100},'货架取豆');api.sound('bead')
-      toast('已领取 '+(bin.color+1)+' 号豆 100 颗')
+      const amount=bin.amount??100
+      api.stock({[bin.color]:amount},'货架取豆');api.sound('bead')
+      toast('已领取 '+(bin.color+1)+' 号豆 '+amount+' 颗')
       anchors.hidden=false;hud();return
     }
     if(code==='run'){
@@ -296,6 +299,7 @@ export function mountRoom(root,api,id,params={}){
     if(entering)return
     if(code==='close')return closePanel()
     if(code==='design')return go('studio',{show:'library'})
+    if(code==='photo'&&!busy&&!desk&&!opening&&!panel)return go('studio',{panel:true,show:'photo'})
     if(code==='reset')return center()
     if(code==='pause'){
       pause=!pause

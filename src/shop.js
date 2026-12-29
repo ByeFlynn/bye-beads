@@ -61,7 +61,7 @@ export function mountShop(root,api,params={}){
   let tab=params.bag?'bag':params.tab==='parts'?'parts':'beans',filter='all',busy=false,stopped=false
   const owned=id=>Math.max(0,Number(api.state.inventory[id])||0)
   const gap=id=>Math.max(0,(needs[id]||0)-owned(id))
-  const orderGap=()=>needed?api.shortage(draft):0
+  const orderGap=()=>requested.reduce((sum,id)=>sum+gap(id),0)
   // 页面展示的色号从 1 开始，存储仍使用数组下标。
   const key=id=>String(id+1).padStart(2,'0')
   root.innerHTML=`<div class="sp-shop">
@@ -78,20 +78,22 @@ export function mountShop(root,api,params={}){
   // 需要补的颜色靠前显示，不改变色号。
   function selected(){
     if(filter==='design')return requested.slice().sort((a,b)=>gap(b)-gap(a))
-    if(filter==='missing')return requested.filter(id=>gap(id)>0)
+    if(filter==='missing')return requested.filter(id=>gap(id)>0).sort((a,b)=>gap(b)-gap(a))
     return ids
   }
   // 根据当前作品和已有库存给出一键补齐清单。
   function orderCard(){
-    const short=orderGap(),missing=requested.filter(id=>gap(id)>0)
+    const short=orderGap(),missing=requested.filter(id=>gap(id)>0).sort((a,b)=>gap(b)-gap(a))
     const text=short?(params.order?'一键补齐并派车':'补齐并派车'):needed?'叫小车送货':'去创作工坊'
     const title=esc(String(draft?.name||'我的拼豆'))
     order.innerHTML=`<div class="sp-order-top">${needed?`<img src="${image}" alt="">`:van()}
         <div class="sp-title">
           <strong>${needed?title:'材料免费领取'}</strong>
-          <small>${needed?`${requested.length} 种颜色 · 共 ${needed} 颗`:'选一张图纸，按需补给。'}</small>
+          <small>${needed?`${draft.grid[0].length} × ${draft.grid.length} 格 · ${requested.length} 色`:'选一张图纸，按需补给。'}</small>
         </div></div>
       ${needed?`<div class="sp-demand">
+        <div class="sp-progress"><b>配料单</b><span>已备 ${needed-short} / ${needed} 颗</span></div>
+        <progress class="sp-meter" max="${needed}" value="${needed-short}" aria-label="配料进度"></progress>
         <div class="sp-stock-msg ${short?'sp-missing':''}">${icon(short?'box':'check',20)}${short?'还差 '+missing.length+' 色 · '+short+' 颗':'豆子已备齐'}</div>
         <div class="sp-pills">${[...missing,...requested.filter(id=>!gap(id))].map(id=>`<span title="${key(id)} 号 · 需要 ${needs[id]} 颗 · 已有 ${owned(id)} 颗">${bean(api.colors[id])}<b>${gap(id)?'缺 '+gap(id):'够了'}</b></span>`).join('')}</div>
       </div>`:`<div class="sp-invite"><small>全店免费</small><strong>装满彩豆去创作</strong><p>选好图纸后，就可以一次领齐所需的颜色。</p></div>`}
@@ -104,13 +106,14 @@ export function mountShop(root,api,params={}){
   // 颜色卡片本身就是领取按钮，触屏不需要精确点中加号。
   function colorCard(id,bag){
     const more=gap(id),qty=owned(id)
-    const tip=api.colors[id].toUpperCase()
+    const tip=api.colors[id].toUpperCase(),amount=more||pack
+    const art=bean(api.colors[id])
     const part=bag?'div':'button'
-    return `<${part} class="sp-card ${more?'sp-card-low':''}" ${bag?'':`type="button" data-sp="bean" data-index="${id}" aria-label="领取 ${key(id)} 号色豆 ${pack} 颗"`} title="${tip}">${bean(api.colors[id])}
+    return `<${part} class="sp-card ${more?'sp-card-low':''}" ${bag?'':`type="button" data-sp="bean" data-index="${id}" aria-label="领取 ${key(id)} 号色豆 ${amount} 颗"`} title="${tip}" style="--sp-hue:${api.colors[id]}"><span class="sp-swatches">${art.repeat(3)}</span>
       <strong>${key(id)} 号</strong>
       <small>${bag?qty+' 颗':'已有 '+qty}</small>
-      ${bag?'':`<span class="sp-add">+${pack}</span>`}
-      ${more?`<em>缺 ${more}</em>`:''}
+      ${bag?'':`<span class="sp-add">+${amount}</span>`}
+      ${more?`<em>缺 ${more}</em>`:needs[id]?`<em class="sp-ready">${icon('check',13)} 齐</em>`:''}
       </${part}>`
   }
   // 配件的键名直接使用物料名称，与数字色号分开。
@@ -128,13 +131,14 @@ export function mountShop(root,api,params={}){
   function render(reset=false){
     const top=reset?0:list.scrollTop
     const left=reset?0:(order.querySelector('.sp-pills')?.scrollLeft||0)
+    const vertical=reset?0:(order.querySelector('.sp-pills')?.scrollTop||0)
     orderCard()
     const pills=order.querySelector('.sp-pills')
-    if(pills)pills.scrollLeft=left
+    if(pills){pills.scrollLeft=left;pills.scrollTop=vertical}
     nav.innerHTML=tabs.map(([k,n,image])=>`<button type="button" data-sp="tab" data-value="${k}" aria-pressed="${tab===k}">${icon(image,20)}${n}</button>`).join('')
     if(tab==='beans'){
       const filters=[['all','全部颜色'],['design','图纸所需'],['missing','只看缺少']]
-      details.innerHTML=`<div class="sp-filters">${(needed?filters:[filters[0]]).map(([k,t])=>`<button type="button" data-sp="filter" aria-pressed="${filter===k}" data-value="${k}">${t}</button>`).join('')}</div><span>每包 ${pack} 颗，免费</span>`
+      details.innerHTML=`<div class="sp-filters">${(needed?filters:[filters[0]]).map(([k,t])=>`<button type="button" data-sp="filter" aria-pressed="${filter===k}" data-value="${k}">${t}</button>`).join('')}</div><span>${orderGap()?'点色豆补齐该色':'每包 '+pack+' 颗，免费'}</span>`
       const chosen=selected()
       if(filter==='all'&&needed){
         const required=selected().filter(id=>needs[id]>0).sort((a,b)=>gap(b)-gap(a))
@@ -196,11 +200,12 @@ export function mountShop(root,api,params={}){
     if(sp==='tab'){tab=value;render(true);return}
     if(sp==='all'){tab='beans';filter='all';render(true);return}
     if(sp==='filter'){filter=value;render(true);return}
-    if(sp==='library'){api.go('studio');return}
+    if(sp==='library'){api.go('studio',{show:'library'});return}
     if(sp==='dispatch'){dispatch();return}
     if(sp==='fill'){fill();render();api.toast('材料都放进背包啦');return}
     if(sp==='bean'&&ids.includes(i)){
-      api.stock({[i]:pack},'补给');api.sound('bead');api.toast(key(i)+' 号色豆 +'+pack)
+      const amount=gap(i)||pack
+      api.stock({[i]:amount},'补给');api.sound('bead');api.toast(key(i)+' 号色豆 +'+amount)
     }else if(sp==='part'&&supplies[i]){
       api.stock({[supplies[i]]:1},'补给');api.sound('bead');api.toast(supplies[i]+' +1')
     }else return

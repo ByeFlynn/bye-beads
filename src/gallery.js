@@ -1,5 +1,6 @@
 import './gallery.css'
-import {counts, piecePNG, charts, chartPDF, printCharts, makePoster, download, orderIntent} from './export.js'
+import {mountPark} from './park-ui.js'
+import {counts, saveBeadPNG, piecePNG, charts, chartPDF, printCharts, makePoster, download, orderIntent} from './export.js'
 
 const styles=[['','原样',0],['frame','木相框',12],['chain','金挂环',8]]
 const galleryTabs=[['mine','image','我的作品'],['stars','star','收藏夹']]
@@ -39,6 +40,7 @@ export function mountGallery(root,api,params={}) {
 
 // 广场内的点赞、展出和挑战都只存放在本机。
 export function mountPlaza(root,api,params={}) {
+  if(!params.tab&&!params.id)return mountPark(root,api,plazaTabs)
   return mount(root,api,params,true)
 }
 
@@ -51,7 +53,7 @@ function mount(root,api,params,plaza) {
   const fresh=params.fresh && !plaza
   let tab=tabs.some(t=>t[0]===params.tab)?params.tab:tabs[0][0]
   let focus=tab==='poster'?null:find(params.id), celebrate=Boolean(fresh && focus)
-  let posterId=params.id, garden=false, picture=null, generation=0, alive=true, busy=false
+  let posterId=params.id, park=!!params.park, picture=null, generation=0, alive=true, busy=false
   let filter='all', backScroll=0
   const cache=new Map()
   const recent=()=>[...state.pieces].sort((a,b)=>b.createdAt-a.createdAt)
@@ -108,7 +110,7 @@ function mount(root,api,params,plaza) {
     }
     if(!items.length) {
       if(tab==='stars') return empty('把喜欢的图纸放进来','点作品旁的小星星，就能收藏。','plaza','去作品墙','star')
-      if(tab==='wall') return head+empty('让大家看看你的作品吧','在画廊选好成品，点「在广场展出」。','gallery','去画廊','image')
+      if(tab==='wall') return head+empty('让大家看看你的作品吧','在画廊选好成品，点「在作品墙展出」。','gallery','去画廊','image')
       return empty('等你的第一件作品','画好图案，拼豆、定型后就会出现在这里。','studio','去创作','sparkles')
     }
     return head+`<div class="ga-grid">${items.map(card).join('')}</div>`
@@ -152,7 +154,7 @@ function mount(root,api,params,plaza) {
     posterId=d.id
     return `<div class="ga-poster"><div class="ga-posterview"><span>正在制作明信片…</span></div>
       <div class="ga-paper"><h2>小岛明信片</h2><p>选一张作品，带去岛上打卡。</p>
-      <div class="ga-filters">${['彩虹拱门','花园广场'].map((name,i)=>`<button class="${garden===!!i?'ga-selected':''}" data-ga="spot" data-key="${i}">${name}</button>`).join('')}</div>
+      <div class="ga-filters">${['彩虹拱门','水上乐园'].map((name,i)=>`<button class="${park===!!i?'ga-selected':''}" data-ga="spot" data-key="${i}">${name}</button>`).join('')}</div>
       <div class="ga-strip">${items.map(it=>`<button aria-label="${esc(it.name)}" title="${esc(it.name)}" aria-pressed="${it===d}" data-ga="pick"${idAttr(it)}><img alt="" loading="lazy" src="${thumb(it)}"></button>`).join('')}</div>
       <p class="ga-chosen">${esc(d.name)}</p>
       ${button('savePoster','保存打卡海报','download','primary','disabled')}</div></div>`
@@ -162,7 +164,7 @@ function mount(root,api,params,plaza) {
   async function loadPoster(version) {
     picture=null
     try {
-      const result=await makePoster(find(posterId),api,garden)
+      const result=await makePoster(find(posterId),api,park)
       if(!alive || generation!==version) return
       picture=result
       root.querySelector('.ga-posterview').innerHTML=`<img src="${result}" alt="拼豆乐园打卡海报">`
@@ -185,7 +187,7 @@ function mount(root,api,params,plaza) {
   // 成品完成后直接展示；再次打开时不重复播放庆祝动画。
   function detail(d) {
     const mine=own(d),stats=counts(d)
-    return `<div class="ga-backbar">${button('back',plaza?'返回广场':'返回画廊','arrowLeft','tiny')}
+    return `<div class="ga-backbar">${button('back',plaza?'返回列表':'返回画廊','arrowLeft','tiny')}
       ${mine?button('delete','删除','trash','tiny ga-remove'):''}</div>
       <section class="ga-detail ${celebrate?'ga-celebrate':''}">
         <button class="ga-show" data-ga="preview" aria-label="打开立体预览">
@@ -202,7 +204,7 @@ function mount(root,api,params,plaza) {
           <div class="ga-export">${button('png','保存 PNG','image','primary') + button('pdf','图纸 PDF','download','mint') + button('print','','printer','circle','aria-label="打印图纸" title="打印图纸"')}</div>
           <div class="ga-row ga-buttons">
             ${button('copy','复制到工坊','copy','tiny',idAttr(d))}
-            ${mine?button('publish',d.published?'从广场收回':'在广场展出','share','tiny'):''}
+            ${mine?button('publish',d.published?'从作品墙收回':'在作品墙展出','share','tiny'):''}
             ${button('poster','打卡','camera','tiny',idAttr(d))}
           </div>
           ${mine?'<button class="ga-order" data-ga="order">下载实物制作意向单 · 不提交订单</button><p class="ga-note">作品只在本机可见。现实熨烫请让家长帮忙。</p>':''}
@@ -217,8 +219,8 @@ function mount(root,api,params,plaza) {
     const current=tabs.find(t=>t[0]===tab)
     const today=plaza?api.daily():null
     const dot=plaza && (today.made>=1&&!today.claimed.includes('made')||today.likes>=3&&!today.claimed.includes('likes'))
-    const nav=`<div class="ga-nav"><nav aria-label="${plaza?'广场':'画廊'}栏目">${tabs.map(([id,symbol,title])=>`<button data-ga="tab" data-key="${id}" class="${current[0]===id?'ga-selected':''}" aria-pressed="${current[0]===id}">${label(symbol)}${title}${id==='daily'&&dot?'<i></i>':''}</button>`).join('')}</nav>
-      ${plaza?'<span class="ga-note">仅本机可见</span>':button('plaza','逛广场','users','tiny mint')}</div>`
+    const nav=`<div class="ga-nav"><nav aria-label="${plaza?'乐园':'画廊'}栏目">${tabs.map(([id,symbol,title])=>`<button data-ga="tab" data-key="${id}" class="${current[0]===id?'ga-selected':''}" aria-pressed="${current[0]===id}">${label(symbol)}${title}${id==='daily'&&dot?'<i></i>':''}</button>`).join('')}</nav>
+      ${plaza?'<div class="park-return"><span class="ga-note">仅本机可见</span>'+button('plaza','回水上乐园','waves','tiny mint')+'</div>':button('plaza','逛乐园','users','tiny mint')}</div>`
     const body=focus?detail(focus):nav+(tab==='poster'?poster():tab==='daily'?tasks():tab==='challenge'?contest():shelf())
     root.innerHTML=`<section class="ga-wrap">${body}</section>`
     root.scrollTop=scroll
@@ -238,7 +240,7 @@ function mount(root,api,params,plaza) {
     const [,title,price]=choice
     const bag=state.galleryDecor||(state.galleryDecor=[])
     if(price&&!bag.includes(key)) {
-      if(state.coins<price) return api.toast('金币不足，去广场做每日任务吧')
+      if(state.coins<price) return api.toast('金币不足，去乐园做每日任务吧')
       if(!await api.confirm('解锁'+title+'？','需要 '+price+' 金币，买一次就能给所有作品使用。','解锁')) return
       if(!alive||state.coins<price||!own(d)) return
       state.coins-=price
@@ -252,7 +254,7 @@ function mount(root,api,params,plaza) {
 
   // 删除作品前再次确认，同时清理收藏、展出和点赞记录。
   async function remove(d) {
-    if(!own(d)||!await api.confirm('删除这件作品？','将同时移出画廊、收藏夹和本机广场，删除后无法恢复。','确认删除')||!alive) return
+    if(!own(d)||!await api.confirm('删除这件作品？','将同时移出画廊、收藏夹和本机作品墙，删除后无法恢复。','确认删除')||!alive) return
     state.pieces=state.pieces.filter(item=>item.id!==d.id)
     state.favorites=state.favorites.filter(id=>id!==d.id)
     state.likes=state.likes.filter(id=>id!==d.id)
@@ -266,7 +268,7 @@ function mount(root,api,params,plaza) {
   async function enroll(d) {
     const event=challenge()
     if(!own(d)||!event.qualifies(d)) return paint()
-    if(!await api.confirm('参加「'+event.title+'」？','报名后，这件作品会在本机广场展出。','报名')||!alive) return
+    if(!await api.confirm('参加「'+event.title+'」？','报名后，这件作品会在本机作品墙展出。','报名')||!alive) return
     if(challenge().start!==event.start) return paint()
     const reward=state.galleryRewardWeek!==event.start
     d.published=true
@@ -308,11 +310,14 @@ function mount(root,api,params,plaza) {
         case 'enroll': await enroll(d); break
         case 'preview': api.preview(d); break
         case 'copy': await api.openDesign(d); break
-        case 'spot': garden=key==='1'; paint(y); break
+        case 'spot': park=key==='1'; paint(y); break
         case 'pick': posterId=d.id; paint(y); break
-        case 'poster': api.go('plaza',{tab:'poster',id:d.id}); break
+        case 'poster': api.go('plaza',{tab:'poster',id:d.id,park:true}); break
         case 'savePoster': if(picture) download(picture,'小岛打卡-'+find(posterId).name+'.png'); break
-        case 'png': download(piecePNG(d,api),d.name+'.png'); break
+        case 'png':
+          if(d.decor)download(piecePNG(d,api,Math.min(3840,Math.max(1500,d.grid.length*16,d.grid[0].length*16))),d.name+'.png')
+          else await saveBeadPNG(d,api)
+          break
         case 'pdf': download(chartPDF(charts(d,api)),d.name+'-拼豆图纸.pdf'); break
         case 'order':
           if(own(d)) download(await orderIntent(d,api),d.name+'-实物意向单-未提交.pdf')
@@ -321,7 +326,7 @@ function mount(root,api,params,plaza) {
         case 'publish':
           if(!own(d)) break
           d.published=!d.published
-          if(api.save()!==false) api.toast(d.published?'已在本机广场展出':'已从本机广场收回')
+          if(api.save()!==false) api.toast(d.published?'已在本机作品墙展出':'已从本机作品墙收回')
           paint(y)
           break
         case 'delete': await remove(d); break

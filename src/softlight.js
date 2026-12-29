@@ -11,7 +11,7 @@ export function softLight(renderer){
     varying vec2 v;
     uniform sampler2D ink,distances;
     uniform vec2 resolution;
-    float distanceAt(vec2 p){return 5.28/(88.-texture2D(distances,p).x*87.94);}
+    float distanceAt(vec2 p){return 5.28/(88.-textureLod(distances,p,0.).x*87.94);}
     void main(){
       vec4 col=texture2D(ink,v);
       if(col.a<.001){gl_FragColor=vec4(0.);return;}

@@ -1,9 +1,7 @@
 import * as T from 'three'
-import {boardPicker} from './board.js'
+import {boardPicker,boardNavigator} from './board.js'
+import {handArchive} from './hand-archive.js'
 import './hand.css'
-
-const storeKey='bead-island.hand.v1'
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 
 // 正对倾斜台面，用视野宽度适配手机，镜头始终在房顶下方。
 export function handView(W,H,board){
@@ -27,35 +25,15 @@ function pattern(api,shape){
     if(!api.boardOK(k%cols,Math.floor(k/cols),cols,rows,shape)){over++;continue}
     targets.push(k)
   }
-  const id=shape+'-'+cols+'-'+cells.map(c=>c==null?'_':String.fromCharCode(256+c)).join('')
-  return {id,targets,cells,cols,rows,over}
-}
-
-// 只记格子顺序和选中的色号，恢复时仍按原图核对每一格。
-function readAll(){
-  try{
-    const data=JSON.parse(localStorage.getItem(storeKey)||'[]')
-    return Array.isArray(data)?data.filter(x=>x&&Array.isArray(x.order)):[]
-  }catch{return []}
+  return {archive:handArchive(grid),shape,targets,cells,cols,rows,over}
 }
 
 // 旧记录若重复或坐标越界，忽略不合法的格子。
 function readProgress(data){
-  const row=readAll().find(x=>x.id===data.id)
+  const row=data.archive.load(data.shape)
   const valid=new Set(data.targets)
   const order=[...new Set(row?.order||[])].filter(k=>valid.has(k))
   return {order,color:row?.color}
-}
-
-// 进度与背包分开存，放下豆子和撤销都不操作库存。
-function saveProgress(id,order,color){
-  try{
-    const list=readAll().filter(row=>row.id!==id)
-    if(order.length)list.unshift({id,order,color})
-    if(list.length)localStorage.setItem(storeKey,JSON.stringify(list.slice(0,24)))
-    else localStorage.removeItem(storeKey)
-    return true
-  }catch{return false}
 }
 
 // 从室内直接点自动时，也从上次手工完成的位置接着拼。
@@ -68,15 +46,15 @@ export function resumeHand(api,kit,shape='square'){
 
 // 只有整张拼完才清档，切换自动后中途退出仍能找回手工部分。
 export function clearHand(api,shape='square'){
-  saveProgress(pattern(api,shape).id,[])
+  handArchive(api.state.draft?.grid||[]).save(shape,[])
 }
 
 // 用半透明薄环和虚线描出目标色，真正落豆时只隐藏对应格子。
-function guideLayer(plate,target,colors,step){
+function guideLayer(plate,target,colors,step,surface){
   const {cells,cols,rows,targets}=target
   const matrix=new T.Matrix4(),rgb=new T.Color(),white=new T.Color('#fffaf1')
   const ink=new T.Color('#563a32'),gray=new T.Color('#b8a180')
-  const slots=new Map(targets.map((k,i)=>[k,i]))
+  const slots=surface?null:new Map(targets.map((k,i)=>[k,i]))
   const localX=k=>(k%cols-(cols-1)*.5)*step
   const localY=k=>((rows-1)*.5-Math.floor(k/cols))*step
   // 图纸贴着板面，不投影，底板的实体小柱仍可看见。
@@ -89,13 +67,15 @@ function guideLayer(plate,target,colors,step){
     inst.renderOrder=3;inst.userData.noShadow=true;plate.add(inst)
     return inst
   }
-  const paint=rings('图纸 · 目标豆色',.167,.388,targets.length,.77)
-  const outline=rings('图纸 · 选色提示',.388,.451,targets.length,.83,true)
+  const paint=surface?null:rings('图纸 · 目标豆色',.167,.388,targets.length,.77)
+  const outline=surface?null:rings('图纸 · 选色提示',.388,.451,targets.length,.83,true)
+  surface?.guide(true)
   const pulse=rings('落豆小波纹',.469,.513,1,.9)
   pulse.count=0;pulse.renderOrder=4
   let flashTime=1,flashKey
   // 每个格子保留固定槽位，撤销一颗时只恢复这一圈提示。
   function show(k,visible){
+    if(surface)return surface.show(k,visible)
     const i=slots.get(k),s=visible?1:0
     matrix.makeScale(s,s,s).setPosition(localX(k),localY(k),step*.025)
     paint.setMatrixAt(i,matrix);outline.setMatrixAt(i,matrix)
@@ -103,6 +83,7 @@ function guideLayer(plate,target,colors,step){
   }
   // 当前颜色高亮，其他颜色仍能看到整幅底稿。
   function tint(color){
+    if(surface)return surface.tint(color)
     targets.forEach((k,i)=>{
       const pick=cells[k]===color
       paint.setColorAt(i,rgb.set(colors[cells[k]]).lerp(white,pick?0:.36))
@@ -127,7 +108,8 @@ function guideLayer(plate,target,colors,step){
   }
   // 临时图纸离开手工模式就移除，不影响原有的模型。
   function dispose(){
-    for(const obj of [paint,outline,pulse]){
+    surface?.guide(false)
+    for(const obj of [paint,outline,pulse].filter(Boolean)){
       plate.remove(obj);obj.dispose();obj.geometry.dispose();obj.material.dispose()
     }
   }
@@ -140,26 +122,25 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
   const {colors,icon}=api,{board}=kit,{step}=board
   const saved=readProgress(data),order=saved.order,placed=new Set(order)
   board.setShape(shape)
-  const {plate,beads}=board.arrange(order,true)
-  const guide=guideLayer(plate,data,colors,step)
-  const {cell}=boardPicker(board,cam,canvas,cols,rows,.03)
+  const {plate,beads,surface}=board.arrange(order,true)
+  const guide=guideLayer(plate,data,colors,step,surface)
+  const {cell}=boardPicker(board,cam,canvas,cols,rows,surface?.769:.03)
   const total=targets.length,left=new Map(),allowed=new Set(targets)
   for(const k of targets){
     const id=cells[k]
     left.set(id,(left.get(id)||0)+(placed.has(k)?0:1))
-    guide.show(k,!placed.has(k))
+    if(!surface)guide.show(k,!placed.has(k))
   }
   const palette=[...left.keys()].sort((a,b)=>left.get(b)-left.get(a)||a-b)
   let selected=left.get(saved.color)>0?saved.color:palette[0]
   let ended=false,disposed=false,complete=0,dirty=false,warned=false
-  let pointer=null,lastCell=null,pan=null,zoom=1,dx=0,dy=0,lastSound=-90
+  let lastCell=null,lastSound=-90
   const drops=new Map(),matrix=new T.Matrix4(),scale=new T.Vector3(),rgb=new T.Color()
   const el=document.createElement('div')
   el.className='hb-panel'
   el.innerHTML='<div class="hb-tools">'+
     '<button class="btn tiny" data-hb="exit" aria-label="稍后继续">'+icon('arrowLeft',17)+'<span>稍后继续</span></button>'+
     '<div class="hb-meter" role="status"><b></b><div><i></i></div></div>'+
-    '<button class="btn tiny" data-hb="zoom" aria-label="放大底板">'+icon('plus',19)+'</button>'+
     '<button class="btn tiny" data-hb="undo" aria-label="撤销一颗">'+icon('undo',18)+'<span>撤销</span></button>'+
     '<button class="btn tiny mint" data-hb="auto" aria-label="自动拼豆">'+icon('robot',19)+'<span>自动拼豆</span></button></div>'+
     '<div class="hb-palette" aria-label="选择拼豆颜色">'+palette.map(id=>
@@ -167,9 +148,7 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
   host.appendChild(el)
   const q=s=>el.querySelector(s),meter=q('.hb-meter b'),bar=q('.hb-meter i'),swatches=q('.hb-palette')
   const buttons=new Map([...el.querySelectorAll('[data-bean]')].map(b=>[+b.dataset.bean,b]))
-  const zoomButton=q('[data-hb="zoom"]'),undoButton=q('[data-hb="undo"]'),autoButton=q('[data-hb="auto"]')
-  const before=canvas.style.cursor
-  canvas.style.cursor='crosshair'
+  const undoButton=q('[data-hb="undo"]'),autoButton=q('[data-hb="auto"]')
 
   // 选色和进度独立刷新，不重置调色盘的滚动位置。
   function hud(only=null){
@@ -178,8 +157,7 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
     bar.style.width=(total?order.length/total*100:0)+'%'
     undoButton.disabled=!order.length
     autoButton.disabled=full||!!over
-    for(const [id,b] of buttons){
-      if(only!==null&&id!==only)continue
+    for(const [id,b] of only===null?buttons:[[only,buttons.get(only)]]){
       const n=left.get(id)
       b.setAttribute('aria-pressed',String(id===selected&&n>0))
       b.setAttribute('aria-label',(id+1)+' 号豆，还差 '+n+' 颗')
@@ -202,7 +180,7 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
   function flush(){
     if(!dirty)return
     dirty=false
-    if(!saveProgress(data.id,order,selected)&&!warned){
+    if(!data.archive.save(shape,order,selected)&&!warned){
       warned=true;api.toast('这台设备没能保存手工进度')
     }
   }
@@ -235,9 +213,11 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
     const slot=order.length
     placed.add(k);order.push(k);left.set(id,left.get(id)-1)
     guide.show(k,false);guide.flash(k,true)
-    beads.setColorAt(slot,rgb.set(colors[id]));beads.instanceColor.needsUpdate=true
-    beads.count=order.length;beads.boundingSphere=null
-    drops.set(slot,{k,t:0});position(slot,k,0)
+    if(beads){
+      beads.setColorAt(slot,rgb.set(colors[id]));beads.instanceColor.needsUpdate=true
+      beads.count=order.length;beads.boundingSphere=null
+      drops.set(slot,{k,t:0});position(slot,k,0)
+    }
     const now=performance.now()
     if(now-lastSound>39){api.sound('bead');lastSound=now}
     if(!left.get(id)&&order.length<total){
@@ -250,7 +230,8 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
   function undo(){
     if(!order.length)return
     const k=order.pop(),id=cells[k]
-    placed.delete(k);drops.delete(order.length);beads.count=order.length
+    placed.delete(k);drops.delete(order.length)
+    if(beads)beads.count=order.length
     selected=id;left.set(id,left.get(id)+1)
     guide.show(k,true);guide.tint(id);reveal(id)
     dirty=true;hud();flush()
@@ -262,50 +243,15 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
     for(let i=1;i<=n;i++)put({x:Math.round(a.x+x*i/n),y:Math.round(a.y+y*i/n)})
     lastCell=p
   }
-  // 放大时保持手指指向的位置不动，拖动空白处可以看其余格子。
-  function magnify(z,x=.5,y=.5){
-    const toggle=(zoom===1)!==(z===1)
-    dx=clamp(dx+x/zoom-x/z,0,1-1/z)
-    dy=clamp(dy+y/zoom-y/z,0,1-1/z)
-    zoom=z
-    if(z===1)cam.clearViewOffset()
-    else cam.setViewOffset(canvas.clientWidth,canvas.clientHeight,dx*canvas.clientWidth,dy*canvas.clientHeight,canvas.clientWidth/z,canvas.clientHeight/z)
-    if(toggle){
-      zoomButton.innerHTML=icon(z===1?'plus':'minus',19)
-      zoomButton.setAttribute('aria-label',z===1?'放大底板':'还原底板')
-    }
-  }
-  // 优先接收机台手势，不让场景相机跟着拖动。
-  function input(e){
-    e.stopImmediatePropagation();e.preventDefault()
-    if(ended||disposed)return
-    if(e.type==='wheel'){
-      const r=canvas.getBoundingClientRect()
-      magnify(clamp(zoom*Math.exp(-e.deltaY*.002),1,3),(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)
-      return
-    }
-    if(e.type==='pointerdown'){
-      if(pointer!==null||e.button!==0)return
-      pointer=e.pointerId;canvas.setPointerCapture?.(pointer)
-      lastCell=cell(e)
-      const k=lastCell?lastCell.y*cols+lastCell.x:-1
-      if(zoom>1&&(!allowed.has(k)||placed.has(k)||cells[k]!==selected))pan={x:e.clientX,y:e.clientY,dx,dy}
-      else put(lastCell,true)
-      return
-    }
-    if(e.pointerId!==pointer)return
-    if(e.type==='pointermove'){
-      if(pan){
-        dx=pan.dx+(pan.x-e.clientX)/canvas.clientWidth/zoom
-        dy=pan.dy+(pan.y-e.clientY)/canvas.clientHeight/zoom
-        magnify(zoom)
-      }else stroke(cell(e))
-      return
-    }
-    if(e.type==='pointerup'&&!pan)stroke(cell(e))
-    if(canvas.hasPointerCapture?.(pointer))canvas.releasePointerCapture(pointer)
-    pointer=null;pan=lastCell=null;flush()
-  }
+  const navigation=boardNavigator(host,api,cam,canvas,cols,rows,{
+    canPan(e){
+      const p=cell(e),k=p?p.y*cols+p.x:-1
+      return !allowed.has(k)||placed.has(k)||cells[k]!==selected
+    },
+    down(e){lastCell=cell(e);put(lastCell,true)},
+    move(e){stroke(cell(e))},
+    end(e){if(e)stroke(cell(e));lastCell=null;flush()}
+  })
   // 只拦截调色盘和手工工具，不接管房间的返回按钮。
   el.onclick=e=>{
     const b=e.target.closest('button')
@@ -315,19 +261,14 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
       return
     }
     const action=b.dataset.hb
-    if(action==='zoom'){
-      magnify(zoom===1?2.15:1)
-      if(zoom>1)api.toast('拖动空白处可平移底板')
-    }else if(action==='undo')undo()
+    if(action==='undo')undo()
     else if(action==='auto'||action==='exit')leave(action)
   }
-  const events=['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','wheel']
-  for(const event of events)canvas.addEventListener(event,input,{capture:true,passive:false})
   window.addEventListener('pagehide',flush)
   guide.tint(selected);hud();reveal(selected)
   if(over)api.toast('图案超出底板了，请换一块底板')
   else if(order.length)api.toast('已接着上次的进度，继续拼吧')
-  else if(total)api.toast('选好豆子，点按或划过同色虚线圈')
+  else if(total)api.toast(surface?'先放大，再点按或划过同色虚线圈':'选好豆子，点按或划过同色虚线圈')
 
   // 连续滑动时同时更新所有正在落下的豆子。
   function update(time,dt){
@@ -347,12 +288,9 @@ export function mountHand(host,api,kit,canvas,cam,shape='square',callbacks={}){
   function dispose(){
     if(disposed)return
     disposed=true
-    for(const event of events)canvas.removeEventListener(event,input,true)
+    navigation.dispose()
     window.removeEventListener('pagehide',flush)
-    if(pointer!==null&&canvas.hasPointerCapture?.(pointer))canvas.releasePointerCapture(pointer)
     if(!ended){flush();board.arrange(order)}
-    if(zoom!==1)cam.clearViewOffset()
-    canvas.style.cursor=before
     guide.dispose();el.remove()
   }
   return {update,dispose}

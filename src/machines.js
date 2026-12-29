@@ -1,33 +1,9 @@
 import './machines.css'
+import {handArchive} from './hand-archive.js'
 
 const shapes = {square:'方形',circle:'圆形',hex:'六边形'}
 const rainbow=['#ff676e','#ffb04c','#ffdf54','#77ce82','#43c7c4','#60a6ed','#a186e2','#f889af']
 const clamp=x=>Math.max(0,Math.min(1,x))
-// 平面操作台沿用三维工坊的手工记录，同一张图纸换渲染方式也能接着拼。
-function handArchive(grid){
-  const store='bead-island.hand.v1',cols=grid[0].length
-  const mark=cols+'-'+grid.flat().map(c=>c==null?'_':String.fromCharCode(256+c)).join('')
-  // 不读取或修改库存数据。
-  function read(){
-    const data=JSON.parse(localStorage.getItem(store)||'[]')
-    return Array.isArray(data)?data.filter(row=>row&&Array.isArray(row.order)):[]
-  }
-  // 按板型和实际网格匹配，避免同名图纸互相覆盖。
-  function load(shape){
-    try{return read().find(row=>row.id===shape+'-'+mark)}catch{return null}
-  }
-  // 没拼完时保存格子顺序，全部完成后只清掉这张图的记录。
-  function save(shape,order,color){
-    try{
-      const id=shape+'-'+mark,list=read().filter(row=>row.id!==id)
-      if(order.length)list.unshift({id,order,color})
-      if(list.length)localStorage.setItem(store,JSON.stringify(list.slice(0,24)))
-      else localStorage.removeItem(store)
-      return true
-    }catch{return false}
-  }
-  return {load,save}
-}
 
 // 体验包只用基础色，第一次进工坊也能选图、领豆、手工拼。
 function trialKits(){
@@ -160,6 +136,48 @@ function machineView(canvas,api,s){
     }else p.roundRect(cx-a,cy-b,a*2,b*2,Math.min(a,b,10))
     return p
   }
+  // 平面模式的大板按格距缓存底稿，机械臂每次只向图层增加新放下的豆子。
+  let tiles
+  function bigBoard(count,hand,ghost,melt){
+    const {x,y,width,height}=box,step=6
+    const style=[s.shape,hand,ghost,hand?s.color:''].join('/')
+    if(!tiles||tiles.order!==s.order||tiles.style!==style||tiles.count>count){
+      const layer=document.createElement('canvas')
+      layer.width=w*step;layer.height=h*step
+      const g=layer.getContext('2d')
+      tiles={order:s.order,style,count:0,layer,g}
+      for(const p of s.order){
+        const bad=!s.valid(p.x,p.y)
+        if(hand||ghost||bad){
+          g.fillStyle=bad?'#f44e47aa':api.colors[p.id]+(hand&&p.id===s.color?'cb':'55')
+          g.fillRect(p.x*step,p.y*step,5,5)
+        }
+      }
+    }
+    const {g,layer}=tiles
+    function place(i,j,id){
+      const col=api.colors[id]
+      if(!sprites.has(col))sprites.set(col,sprite(col))
+      g.drawImage(sprites.get(col),i*step,j*step,step,step)
+      if(!s.valid(i,j)){
+        g.fillStyle='#f8525cbf';g.fillRect(i*step,j*step,step,step)
+      }
+    }
+    if(hand){
+      if(tiles.count===0)for(const key of s.taken)place(key%w,Math.floor(key/w),s.work.grid[Math.floor(key/w)][key%w])
+      for(const key of s.drops.keys())place(key%w,Math.floor(key/w),s.work.grid[Math.floor(key/w)][key%w])
+      s.drops.clear()
+    }else for(let i=tiles.count;i<count;i++){
+      const p=s.order[i];place(p.x,p.y,p.id)
+    }
+    tiles.count=count
+    c.drawImage(layer,x,y,width,height)
+    if(melt>0){
+      c.globalAlpha=melt*.6
+      c.drawImage(layer,x,y+height/h*.17,width,height)
+      c.globalAlpha=1
+    }
+  }
   // 绘制底板、定位孔、落豆回弹和热压后贴合的边缘。
   function board(melt=0){
     const {x,y,dx,dy,height}=box
@@ -167,6 +185,14 @@ function machineView(canvas,api,s){
     c.fillStyle=fill(['#fffefa','#fff7de','#e4d8c7'],x,y,x,y+height)
     c.fill(boardPath(7))
     c.strokeStyle='#fffef5';c.lineWidth=3;c.stroke(boardPath(5))
+    const count=press||s.stage==='done'?s.order.length:s.placed
+    const hand=s.stage==='hand',ghost=!press&&(s.stage==='ready'||s.stage==='short')
+    if(w*h>4096)bigBoard(count,hand,ghost,melt)
+    else drawCells(count,hand,ghost,melt)
+    if(!press&&(s.stage==='done'||hand))drawFocus()
+  }
+  function drawCells(count,hand,ghost,melt){
+    const {x,y,dx,dy}=box
     const rx=Math.min(5,dx*.16),ry=rx*.84
     c.beginPath()
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
@@ -176,8 +202,6 @@ function machineView(canvas,api,s){
     }
     c.fillStyle='#d4c7b9';c.fill()
     c.save();c.translate(0,-ry*.69);c.fillStyle='#fffefa';c.fill();c.restore()
-    const count=press||s.stage==='done'?s.order.length:s.placed
-    const hand=s.stage==='hand',ghost=!press&&(s.stage==='ready'||s.stage==='short')
     for(let k=0;k<s.order.length;k++){
       const {x:i,y:j,id}=s.order[k],a=x+(i+.5)*dx,b=y+(j+.5)*dy
       const bad=!s.valid(i,j),col=api.colors[id]||'#877265'
@@ -205,14 +229,15 @@ function machineView(canvas,api,s){
       c.globalAlpha=1
       if(bad)rect(a-dx*.5,b-dy*.5,dx,dy,3,'#ec3e3833','#e85040',Math.min(3,dx*.23))
     }
-    if(!press&&(s.stage==='done'||hand)){
+  }
+  function drawFocus(){
+      const {x,y,dx,dy}=box
       for(const [cell,col] of [[s.focus,'#ffb332'],[s.picked,'#198d88']]){
         if(!cell)continue
         const xx=x+cell.x*dx,yy=y+cell.y*dy
         rect(xx-2,yy-2,dx+4,dy+4,4,'#ffffff15','#fff',6)
         rect(xx-2,yy-2,dx+4,dy+4,4,'#ffffff00',col,3.5)
       }
-    }
   }
   // 地面柔影和两边的盆栽把机床放进同一个小岛场景。
   function backdrop(){
@@ -704,15 +729,15 @@ function mountMachine(root,api,press,params={}){
       if(!left.get(id))return true
       left.set(id,left.get(id)-1);return false
     })
-    const free=[]
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(grid[y][x]==null&&s.valid(x,y))free.push({x,y})
-    if(free.length<missing.length){api.toast('底板空间不够，试试方形底板');return}
+    const free=new Set()
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(grid[y][x]==null&&s.valid(x,y))free.add(y*w+x)
+    if(free.size<missing.length){api.toast('底板空间不够，试试方形底板');return}
     remember()
+    const slots=free.values()
     for(const {x,y,id} of missing){
-      let k=free.findIndex(p=>p.x===x&&p.y===y)
-      if(k<0)k=free.length-1
-      const p=free.splice(k,1)[0]
-      grid[p.y][p.x]=id
+      const k=free.has(y*w+x)?y*w+x:slots.next().value
+      free.delete(k)
+      grid[Math.floor(k/w)][k%w]=id
     }
     refresh()
   }

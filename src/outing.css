@@ -1,0 +1,19 @@
+.outing .park-nav{padding:6px;gap:4px}
+.outing .park-nav button{height:46px;transition:background .16s}
+.outing .park-nav button:first-child svg{color:#eb6683}
+.outing .park-nav button[aria-pressed=true]{background:#ffe0cc;color:#893f28;box-shadow:inset 0 2px 0 #f8c7a7}
+.outing .park-nav button:nth-child(4) svg{color:#a462c1}
+.outing .park-view{background:#9ed8e5}
+.outing [data-play=photo]{position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:max(20px,env(safe-area-inset-left));border:2px solid #fffaec;padding:0 16px}
+.outing [data-play=photo] svg{transform:rotate(-9deg)}
+@media(max-width:852px){.outing [data-play=photo]{bottom:calc(94px + env(safe-area-inset-bottom));left:14px;font-size:14px;min-height:40px;padding:0 12px}}
+@media(max-width:660px){
+ .outing .park-nav{width:calc(100% - 26px);max-width:405px}
+ .outing .park-nav button{flex:1;flex-direction:column;gap:1px;height:50px;padding:0;font-size:13px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ .outing [data-play=photo]{bottom:12px;left:10px;font-size:12px;min-height:33px;padding:0 10px}
+ .outing .park-nav button{height:30px;flex-direction:row;gap:3px;font-size:12px}
+ .outing .park-nav{padding:3px;gap:1px}
+}
+@media(max-width:730px) and (orientation:landscape){.outing [data-play=photo]{bottom:64px}}

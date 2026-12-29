@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {createPark} from './park.js'
+import {createMillYard} from './mill-yard.js'
+import {createPress} from './press.js'
 
 const {sin,cos,PI}=Math
 const ease=T.MathUtils.smoothstep
@@ -6,7 +9,7 @@ const clamp=T.MathUtils.clamp
 
 // 索引区间对应 isle.gz 的实心批次，和 Blender 导出的零件顺序一致。
 // 只拆索引，静态岛和所有关节共用原始顶点、法线和颜色，原坐标也用于采样烘焙材质。
-function splitRig(solid,rig,material){
+function splitRig(solid,rig,material,glass,retired){
   const source=solid.index.array,cuts=[]
   function part(name,start,end,x,y,z){
     const geometry=new T.BufferGeometry()
@@ -38,9 +41,21 @@ function splitRig(solid,rig,material){
   ]
   const tip=part('拼豆工坊 · 取豆',2994096,2994336,5.566,5.814,1.776)
   const belt=part('拼豆工坊 · 输送带',3072984,3104184,8.82,2.7,.5)
-  const piston=part('热压定型机 · 活塞',3373296,3374820,5.548,-5.913,2.273)
-  const press=part('热压定型机 · 压头',3374820,3383340,5.549,-5.913,1.519)
-  const tray=part('热压定型机 · 进料台',3396816,3484584,5.253,-6.493,.837)
+  // 旧机器和旧展柜只用于遮去底图烘焙的轮廓，实景由新主机完整替换。
+  const old=part('原热压台遮罩',3148260,3564936,5.566,-5.879,1.6)
+  old.children[0].geometry.boundingSphere.radius=5
+  retired.add(old)
+  const pane=new T.BufferGeometry()
+  for(const [key,attr] of Object.entries(glass.attributes))pane.setAttribute(key,attr)
+  pane.setIndex(new T.BufferAttribute(glass.index.array.subarray(53592),1))
+  glass.setDrawRange(0,53592)
+  retired.add(new T.Mesh(pane,material))
+  // 保留粉色车道、石质内圈与路标，仅在底图中遮去原有的花坛和四角植栽。
+  retired.add(part('原广场花坛遮罩',1158600,1269960,0,0,.247))
+  // 旧树位于萌宠屋侧墙和游乐设施正中，沿原株边界移走，保留桥头树木。
+  retired.add(part('原北岸树木遮罩',3720336,3735876,-12.37,11.95,1.04))
+  retired.add(part('原东岸树木遮罩',3798036,3813576,10.64,13.95,.87))
+  retired.add(part('原城堡树木遮罩',3813576,3844656,12.54,12.94,1.14))
   // 原始解压数据只读，显卡上下文重建时仍能从完整岛屿开始拆分。
   const rest=new Uint32Array(source.length-cuts.reduce((sum,[a,b])=>sum+b-a,0))
   let from=0,to=0
@@ -51,7 +66,7 @@ function splitRig(solid,rig,material){
   }
   rest.set(source.subarray(from),to)
   solid.setIndex(new T.BufferAttribute(rest,1))
-  return {pens,boxes,arm,tip,belt,piston,press,tray}
+  return {pens,boxes,arm,tip,belt}
 }
 
 // 拼豆截面保留中间的通孔和外沿倒角，所有新豆共用一次实例绘制。
@@ -212,57 +227,37 @@ function assembly({arm,tip},put){
   }
 }
 
-// 进料、合模、保压、回升和出料各自留出停顿。热光只在压板附近出现。
-function heatPress({press,piston,tray},root){
-  const rest=tray.position.clone()
-  const light=new T.Mesh(new T.PlaneGeometry(2.3,1.55),new T.ShaderMaterial({
-    transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
-    uniforms:{heat:{value:0}},
-    vertexShader:`varying vec2 v;
-      void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 v;uniform float heat;
-      void main(){
-        float glow=exp(-8.*v.x*v.x-24.*v.y*v.y);
-        gl_FragColor=vec4(1.,.45,.095,heat*glow);
-      }`
-  }))
-  light.rotation.set(PI/2,0,-.471,'ZXY')
-  light.name='热压定型机 · 炉光'
-  root.add(light)
-  return t=>{
-    const phase=(t+1.1)%6.85
-    const feed=ease(phase,.08,1.17)-ease(phase,4.14,5.51)
-    const down=ease(phase,1.38,2.11)-ease(phase,3.33,4.01)
-    tray.position.copy(rest)
-    tray.position.x+=feed*.296
-    tray.position.y+=feed*.581
-    press.position.z=1.519-.309*down
-    piston.scale.z=1+.309*down/.316
-    light.position.set(5.253,-6.493,press.position.z-.18)
-    light.material.uniforms.heat.value=(ease(phase,1.22,2.52)-ease(phase,3.49,4.7))*(.61+.05*sin(7*t))
-  }
-}
-
-export function createWorkshops(solid,motion=matchMedia('(prefers-reduced-motion: reduce)')){
-  const rig=new T.Group(),details=new T.Group()
+export function createWorkshops(solid,glass,motion=matchMedia('(prefers-reduced-motion: reduce)')){
+  const rig=new T.Group(),details=new T.Group(),retired=new T.Group()
   rig.name='四座工坊 · 活动零件'
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   // 外部模型若已重新导出，先保留整座静态岛，避免用旧索引切坏新模型。
-  if(solid.attributes.position.count!==749997||solid.index.count!==4367472){
+  if(solid.attributes.position.count!==749997||solid.index.count!==4367472||glass?.index.count!==56004){
     console.warn('小岛网格已更换，请重新校准工坊活动零件。')
-    return {rig,details,material,update(){}}
+    return {rig,details,retired,material,update(){}}
   }
-  const parts=splitRig(solid,rig,material)
+  const parts=splitRig(solid,rig,material,glass,retired)
   const {put,finish}=beadBatch(details,224)
   const shop=storefront(parts.boxes,put),studio=sketch(parts.pens,put),belt=conveyor(parts.belt,put)
-  const arm=assembly(parts,put),press=heatPress(parts,details)
+  const arm=assembly(parts,put),press=createPress({island:true})
+  // 右侧给跨河木桥和沿岸栅栏留出空隙。
+  press.root.position.set(5.238,-5.65,.042)
+  press.root.rotation.z=-.259
+  press.root.scale.setScalar(.546)
+  const park=createPark(true)
+  park.root.scale.setScalar(.512)
+  park.root.position.z=.019
+  const mill=createMillYard()
+  details.add(press.root,park.root,mill.root)
   let paused=false
   function update(t){
     if(paused&&motion.matches)return
     paused=motion.matches
     if(paused)t=2.6
-    shop(t);studio(t);belt(t);arm(t);press(t)
+    shop(t);studio(t);belt(t);arm(t);press.update(paused?0:t)
+    park.update(t)
+    mill.update(t)
     finish()
   }
-  return {rig,details,material,update}
+  return {rig,details,retired,material,update}
 }

@@ -19,7 +19,7 @@ function group(parent,name,x=0,y=0,z=0,angle=0){
 // 共用圆角零件，组装完只保留最后显示的几何体。
 function modelKit(){
   const bins=new Map(),cache=new Map(),textures=[],materials=[],geometries=[]
-  const wood=new T.MeshStandardMaterial({vertexColors:true,roughness:.82})
+  const wood=new T.MeshStandardMaterial({vertexColors:true,roughness:.61})
   const normal=new T.Vector3(),point=new T.Vector3(),color=new T.Color()
   const euler=new T.Euler(),rotation=new T.Quaternion()
   materials.push(wood)
@@ -42,7 +42,7 @@ function modelKit(){
       normal.fromBufferAttribute(normals,i)
       normal.set(normal.x/scale[0],normal.y/scale[1],normal.z/scale[2]).normalize().applyQuaternion(rotation)
       b.n.push(normal.x,normal.y,normal.z)
-      const f=Math.min(1,.937+.129*normal.z)
+      const f=Math.min(1,.958+.189*normal.z)
       b.c.push(color.r*f,color.g*f,color.b*f)
     }
     if(geo.index){for(const i of geo.index.array)b.i.push(index+i)}
@@ -356,7 +356,7 @@ function easel(k,p){
   for(const s of [-1,1])box(p,maple,s*.43,.114,1.253,.114,.132,2.496,.034,[-.117,-.158*s,0])
   box(p,oak,0,.473,.959,.127,.139,2.065,.025,[.363,0,0])
   box(p,oak,0,.061,.461,1.224,.118,.114,.027)
-  const plate=group(p,'爱心画架 · 导入照片',0,0,1.569)
+  const plate=group(p,'爱心画架 · 拼豆示范',0,0,1.569)
   plate.rotation.x=-.226
   box(plate,oak,0,0,0,1.691,.12,1.865,.037)
   box(plate,paper,0,-.064,0,1.619,.074,1.794,.027)
@@ -423,6 +423,97 @@ function drawers(k,p){
   return drawer
 }
 
+// 立拍相机的镜头有一层层压圈，照片从顶部的狭槽里升起。
+function photoStation(k,p){
+  const {box,ball,cyl,shade,tube,bead}=k,face=[PI/2,0,0]
+  shade(p,0,0,.009,3.12,1.925,.48)
+  for(const s of [-1,1])for(const t of [-1,1])cyl(p,'#C47B47',s*.74,t*.335,.219,.078,.42,.11)
+  box(p,'#349F96',0,0,.844,1.907,1.055,1.104,.106)
+  box(p,'#71D3BC',0,-.518,.845,1.835,.105,.983,.071)
+  for(const s of [-1,1]){
+    box(p,'#A6E8CE',s*.441,-.582,.843,.832,.064,.873,.043)
+    ball(p,oak,s*.195,-.64,.849,.071)
+  }
+  box(p,oak,0,0,1.362,2.143,1.207,.161,.071)
+  box(p,warm,0,0,1.433,2.196,1.249,.118,.062)
+  shade(p,0,0,1.496,2.086,1.065,.42)
+  const body=group(p,'蜜桃相机',-.1,.056,2.023)
+  box(body,'#E26E74',0,0,0,1.597,.727,1.081,.164)
+  box(body,'#FF9D9B',0,-.074,.015,1.61,.697,1.007,.174)
+  box(body,vanilla,0,-.138,.151,1.612,.588,.734,.148)
+  box(body,'#B75A54',0,-.411,-.287,1.339,.042,.03,.014)
+  for(const s of [-1,1]){
+    box(body,'#DB8959',s*.787,-.027,.073,.128,.13,.136,.039)
+    for(let j=0;j<4;j++)ball(body,'#FFD4AB',s*(.481+.054*j),-.425,-.341,.017)
+  }
+  const lens=group(body,'蓝晶镜头',-.101,0,.003)
+  for(const [r,y,c] of [[.44,-.433,'#EF9776'],[.395,-.494,paper],[.355,-.548,'#4E4861'],[.309,-.602,'#86B9C4'],[.274,-.652,'#334A66'],[.221,-.701,'#16354E']]){
+    cyl(lens,c,0,y,0,r,.081,r,face,44)
+  }
+  ball(lens,'#376083',0,-.728,0,[.202,.071,.202])
+  ball(lens,'#9FE5ED',-.074,-.79,.07,[.058,.012,.061])
+  ball(lens,paper,-.051,-.803,.12,[.032,.007,.031])
+  ball(lens,'#81BCCA',.101,-.785,-.053,[.022,.012,.022])
+  box(body,'#76463F',.487,-.428,.271,.373,.111,.223,.056)
+  box(body,'#8AC7DB',.487,-.49,.271,.295,.041,.161,.035)
+  box(body,'#E3FAFC',.411,-.517,.289,.057,.018,.113,.014,[0,.419,0])
+  cyl(body,cherry,-.56,-.07,.552,.117,.089)
+  cyl(body,'#FFA381',-.56,-.07,.599,.112,.028)
+  box(body,'#EF8F81',0,.096,.528,.874,.206,.095,.034)
+  box(body,'#693B3B',0,.083,.579,.803,.074,.011,.004)
+  const photo=group(body,'显影中的风景照',0,.078,.807)
+  box(photo,paper,0,0,0,.715,.035,.647,.015)
+  box(photo,'#9BDFFF',0,-.024,.043,.64,.018,.489,.008)
+  ball(photo,'#FFD555',.157,-.049,.15,[.079,.018,.079])
+  for(let i=0;i<3;i++)ball(photo,paper,-.177+i*.059,-.059,.123,[.068,.017,i===1?.059:.031])
+  for(const s of [-1,1]){
+    const pts=[[s*.307,-.18],[s*.139,.056],[-s*.131,-.18]]
+    const hill=new T.Shape(pts.map(a=>new T.Vector2(...a)))
+    const g=new T.ShapeGeometry(hill)
+    k.add(photo,g,s<0?'#87C27E':'#42A892',[0,-.056-s*.007,0],face)
+    g.dispose()
+  }
+  for(let i=0;i<4;i++)box(body,colors[i],.432+i*.063,-.432,-.081,.063,.041,.282,.008)
+  const flash=group(body,'闪光灯',-.588,-.451,.268)
+  box(flash,'#CB8566',0,0,0,.232,.066,.163,.042)
+  box(flash,'#FFF8C8',0,-.044,0,.171,.021,.113,.021)
+  tube(body,walnut,[[.807,-.054,.088],[.955,-.105,.052],[.959,-.137,-.42],[.841,-.139,-.53],[.794,-.139,-.236]],.02)
+  for(let i=0;i<4;i++)bead(body,colors[6-i],.978,-.146,-.099*i,.053,.099)
+  return {photo,body,lens}
+}
+
+// 用带着少许木节的贴面和缝线桌垫分出作画区与材料区。
+function deskFinish(k,p){
+  const wood=k.texture(1024,610,(ctx,w,h)=>{
+    const rand=randomSeed()
+    ctx.fillStyle='#F2BA7C';ctx.fillRect(0,0,w,h)
+    for(let i=0;i<197;i++){
+      const y=rand()*h,x=rand()*w
+      ctx.lineWidth=rand()*1.4+.23;ctx.strokeStyle=i%2?'#98501E20':'#FFF2CD4D'
+      ctx.beginPath();ctx.moveTo(x-590,y)
+      ctx.bezierCurveTo(x-339,y-7,x-143,y+17,x+155,y);ctx.stroke()
+    }
+    for(const [x,y] of [[816,574],[41,214],[401,28]]){
+      for(let j=1;j<=4;j++){
+        ctx.beginPath();ctx.strokeStyle='#874A1924'
+        ctx.ellipse(x,y,9*j,2.45*j,-.03,0,TAU);ctx.stroke()
+      }
+    }
+  })
+  k.plane(p,wood,0,0,1.2386,3.529,2.046)
+  const mat=k.texture(768,768,(ctx,w,h)=>{
+    ctx.beginPath();ctx.roundRect(0,0,w,h,47);ctx.clip()
+    ctx.fillStyle='#74C8B3';ctx.fillRect(0,0,w,h)
+    for(let i=0;i<20;i++){
+      ctx.fillStyle='#FFEFD426';ctx.fillRect(0,39*i,w,19);ctx.fillRect(39*i,0,19,h)
+    }
+    ctx.strokeStyle='#378571';ctx.lineWidth=9;ctx.stroke()
+    ctx.setLineDash([10,8]);ctx.lineWidth=3;ctx.strokeStyle='#FFFFEB'
+    ctx.beginPath();ctx.roundRect(13,13,w-26,h-26,40);ctx.stroke()
+  })
+  k.plane(p,mat,0,-.028,1.2399,1.966,1.859)
+}
+
 // 实木画案上的底板有定位柱、拼到一半的花和点击后落下的几颗豆。
 function desk(k,p,random){
   const {box,ball,cyl,bead,shade}=k
@@ -438,16 +529,17 @@ function desk(k,p,random){
     box(p,warm,s*.738,-.913,.914,1.384,.142,.245,.022)
     ball(p,oak,s*.738,-1.005,.92,[.097,.05,.048])
   }
+  deskFinish(k,p)
   const board=group(p,'示范花朵与展示底板')
   shade(board,0,-.039,1.238,2.676,2.271,.32)
   box(board,'#DC9A54',0,-.028,1.269,1.756,1.674,.086,.042)
   box(board,vanilla,0,-.028,1.339,1.772,1.68,.107,.049)
-  const design=['....YYY....','..YYYYYYY..','.YYYYIYYYY.','.YYYIIIYYY.','.YYYYIYYYY.','..YYYYYYY..','...YYYYY...','.GG..M..GG.','.GGGGMGGGG.','...GGMMG...','.....M.....']
+  const design=['....YYY....','.YYYWWWYYY.','.YYWWWWWYY.','.YWWKWWKWY.','..YWRWWRWY.','.YYWWKKWYY.','.YYYWWWYYY.','....YYY....','.GG..M..GG.','..GGGMGGG..','.....M.....']
   const falling=[]
   for(let j=0;j<11;j++)for(let i=0;i<11;i++){
     const x=(i-5)*.139,y=(5-j)*.139-.028,s=design[j][i]
     if(s==='.'){cyl(board,'#E9CCA1',x,y,1.42,.03,.067,.027,origin,9);continue}
-    const c=s==='Y'?gold:s==='I'?cherry:s==='G'?'#85BF55':mint
+    const c=({Y:'#FFBB31',W:vanilla,K:'#643441',R:'#F48389',G:'#85BF55',M:mint})[s]
     if(j===0||j===1&&i===2){
       const drop=group(board,'落到板上的彩豆',x,y,1.449)
       bead(drop,c,0,0,0,.068,.118);falling.push(drop)
@@ -478,7 +570,9 @@ function desk(k,p,random){
   for(let i=0;i<2;i++){
     const x=1.232+i*.144
     cyl(p,i?ocean:cherry,x,-.395,1.383,.033,.69,.033,[PI/2,0,-.333],9)
-    cyl(p,warm,x+.127,-.754,1.383,.033,.102,.007,[PI/2,0,-.333],9)
+    cyl(p,warm,x-.129,-.768,1.383,.033,.102,.007,[PI/2,0,-.333],9)
+    cyl(p,i?ocean:cherry,x-.148,-.823,1.383,.009,.025,.001,[PI/2,0,-.333],9)
+    cyl(p,straw,x+.088,-.14,1.383,.036,.045,.036,[PI/2,0,-.333],9)
   }
   return {falling,board,wells}
 }
@@ -535,12 +629,14 @@ export function createCraftRoom(api){
   const album=bookcase(k,library)
   const holder=group(root,'爱心画架',-3.564,-1.966,0,.366)
   const plate=easel(k,holder)
+  const booth=group(root,'照片拼豆工位',3.42,1.819,0,-.297)
+  const camera=photoStation(k,booth)
   const cabinet=group(root,'我的草稿',3.527,-1.042,0,-.264)
   const drawer=drawers(k,cabinet)
-  stool(k,display,2.324,1.54,.89)
+  stool(k,display,2.692,.678,.795)
   stool(k,display,-.139,2.043,.934)
-  plant(k,display,4.136,2.881,0,2.075)
-  plant(k,display,3.232,2.924,0,1.038,true)
+  plant(k,display,4.328,3.025,0,1.435)
+  plant(k,display,2.632,3.021,0,1.038,true)
   plant(k,display,-4.298,-.653,0,1.243)
   plant(k,display,4.235,-2.931,0,1.38,true)
   plant(k,display,-4.357,-3.013,0,.932)
@@ -556,7 +652,7 @@ export function createCraftRoom(api){
   const spots=[
     {id:'draw',label:'开始创作',p:[0,-.204,1.723],walk:[0,-1.549],object:table},
     {id:'library',label:'图纸库',p:[-3.433,1.873,3.047],walk:[-3.49,-.102],object:library},
-    {id:'import',label:'图片变拼豆',p:[-3.52,-1.927,2.853],walk:[-2.538,-2.695],object:holder},
+    {id:'photo',label:'照片拼豆',p:[3.323,1.715,3.236],walk:[2.382,.114],object:booth},
     {id:'drafts',label:'我的草稿',p:[3.445,-.942,2.253],walk:[2.531,-2.176],object:cabinet}
   ]
   k.seal()
@@ -565,8 +661,11 @@ export function createCraftRoom(api){
     const p=Math.max(0,Math.min(1,event?.progress||0))
     const id=event?.active?event.id:''
     const pulse=sin(PI*p)
-    plate.rotation.y=id==='import'?.135*sin(TAU*p)*pulse:0
-    plate.rotation.x=-.226+(id==='import'?.109*pulse:0)
+    plate.rotation.y=.032*sin(time*1.1)
+    camera.photo.position.z=.807+(id==='photo'?.143*pulse:.016*sin(time*1.4))
+    camera.photo.rotation.y=.09*sin(time*1.22)
+    camera.body.rotation.x=id==='photo'?.092*pulse:0
+    camera.lens.position.y=id==='photo'?-.134*pulse:0
     album.position.y=-.009-(id==='library'?.513*pulse:0)
     album.rotation.x=id==='library'?.397*pulse:0
     drawer.position.y=-.155-(id==='drafts'?.722*pulse:0)

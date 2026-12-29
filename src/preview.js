@@ -52,6 +52,19 @@ export function thumb(d,px=280,colors=[]) {
   const {dots,minX,minY,w,h}=measure(d)
   if(dots.length) {
     const step=px/Math.max(w,h),ox=(px-w*step)/2,oy=(px-h*step)/2
+    // 图标中细于两像素的豆子先按原始网格合成，缩小后仍能看清颜色分布。
+    if(step<2.5){
+      const plane=document.createElement('canvas')
+      plane.width=w;plane.height=h
+      const ink=plane.getContext('2d')
+      for(const {x,y,id} of dots){
+        ink.fillStyle=colors[id]||'#edb098'
+        ink.fillRect(x-minX,y-minY,1,1)
+      }
+      ctx.imageSmoothingQuality='high'
+      ctx.drawImage(plane,ox,oy,w*step,h*step)
+      return canvas.toDataURL('image/png')
+    }
     const cache=new Map()
     for(const {x,y,id} of dots) {
       if(!cache.has(id)) cache.set(id,sprite(colors[id]||'#edb098',Math.min(512,Math.max(60,Math.ceil(step*1.5)))))
@@ -90,8 +103,18 @@ function view3D(canvas,shape,palette) {
   const extent=Math.hypot(w,h)+2
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,extent*4)
   camera.position.z=extent*2
-  const geometry=beadGeometry(dots.length)
-  const material=new THREE.MeshStandardMaterial({roughness:.42,metalness:.012,vertexColors:true})
+  // 高密度画板把内孔和边缘的圆角画进端面，侧壁仍有真实厚度。
+  const dense=dots.length>4096
+  const geometry=dense?new THREE.CylinderGeometry(.494,.494,.68,8).rotateX(Math.PI/2):beadGeometry(dots.length)
+  const material=new THREE.MeshStandardMaterial({roughness:.42,metalness:.012,vertexColors:!dense})
+  if(dense){
+    const uv=geometry.attributes.uv
+    for(let i=0;i<18;i++)uv.setXY(i,.5,.82)
+    const map=new THREE.CanvasTexture(sprite('#ffffff',96))
+    map.colorSpace=THREE.SRGBColorSpace
+    material.map=map
+    material.alphaTest=.32
+  }
   const beads=new THREE.InstancedMesh(geometry,material,dots.length)
   const color=new THREE.Color(), matrix=new THREE.Matrix4()
   dots.forEach(({x,y,id},i)=>{
@@ -128,6 +151,7 @@ function view3D(canvas,shape,palette) {
     dispose() {
       beads.dispose()
       geometry.dispose()
+      material.map?.dispose()
       material.dispose()
       renderer.dispose()
       if(!context.isContextLost()) renderer.forceContextLoss()
@@ -193,8 +217,9 @@ export function preview(d,api) {
       frame=0
       const w=stage.clientWidth,h=stage.clientHeight
       if(!w||!h||closed) return
-      pose.u=limit(pose.u,-w*.47,w*.47)
-      pose.v=limit(pose.v,-h*.47,h*.47)
+      const reach=Math.max(.47,(pose.zoom-.4)*.5)
+      pose.u=limit(pose.u,-w*reach,w*reach)
+      pose.v=limit(pose.v,-h*reach,h*reach)
       get('.pv-zoom').textContent=Math.round(pose.zoom*100)+'%'
       control('plus').disabled=pose.zoom>=4
       control('minus').disabled=pose.zoom<=.5

@@ -8,6 +8,7 @@ import {mountSorter,mountPress} from './machines.js'
 import {mountGallery,mountPlaza} from './gallery.js'
 import {preview,thumb} from './preview.js'
 import {mountIsland} from './island.js'
+import {mountOuting} from './outing.js'
 import islandImage from '../assets/island.webp'
 import avatarImage from '../assets/guide.png'
 
@@ -19,7 +20,21 @@ const colors=('422E40 FFF6DA FA7673 FFB1C7 FFAB47 FFDA56 8DCC65 30BA92 63C6EB 47
 'F7E9DB E7CCB7 CEA685 A7826B 855F52 6D4538 4F372E 342223 F4F3F0 E2E2DF C3C6CA 989FAD 727989 525663 333540 15171C').split(' ').map(v=>'#'+v)
 const $=s=>document.querySelector(s),app=$('#game'),key='bead-isle-web-v1'
 const state={draft:null,archive:[],plate:null,pieces:[],coins:30,player:'小岛主',likes:[],favorites:[],inventory:{},log:[],theme:0,muted:false}
-try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'))}catch{}
+// 已收藏的大图、旧稿按行压成色号串，正在编辑的画板仍沿用普通数组。
+function packArt(d){
+  if(!d?.grid||d.grid.length*d.grid[0].length<4096)return d
+  return {...d,grid:undefined,beadRows:d.grid.map(row=>String.fromCharCode(...row.map(c=>c==null?33:64+c)))}
+}
+function unpackArt(d){
+  if(!d.beadRows)return d
+  const {beadRows,...rest}=d
+  return {...rest,grid:beadRows.map(row=>Array.from(row,c=>c==='!'?null:c.charCodeAt(0)-64))}
+}
+try{
+  const saved=JSON.parse(localStorage.getItem(key)||'{}')
+  for(const k of ['archive','pieces'])if(Array.isArray(saved[k]))saved[k]=saved[k].map(unpackArt)
+  Object.assign(state,saved)
+}catch{}
 let timer,ctx,cleanup,signature=JSON.stringify(state.draft?.grid)
 const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]))
 // 轻提示过一会儿自己消失，不挡住小朋友操作。
@@ -48,7 +63,10 @@ document.addEventListener('click',e=>{if(e.target.closest('button:not(:disabled)
 // 本地存档失败时明确提醒，保留当前会话里的内容。
 function save(){
   document.querySelectorAll('[data-money]').forEach(n=>n.textContent=state.coins)
-  try{localStorage.setItem(key,JSON.stringify(state));return true}
+  try{
+    const data={...state,archive:state.archive.map(packArt),pieces:state.pieces.map(packArt)}
+    localStorage.setItem(key,JSON.stringify(data));return true
+  }
   catch{toast('存档空间不足，请先导出作品，刷新后改动可能丢失');return false}
 }
 // 使用浏览器对话框的焦点管理，避免误点后面的画板。
@@ -94,7 +112,7 @@ function setDraft(d){
   return save()
 }
 // 重新创作时复制网格，保留原作和它的装饰。
-async function openDesign(d){
+async function openDesign(d,{photo=false}={}){
   if(state.draft&&(state.draft.reference||state.draft.grid.some(r=>r.some(c=>c!=null)))){
     if(!await ask('换一张图纸吗？','当前作品会收进草稿本，随时可以接着画。','换图纸'))return false
     state.archive.unshift(state.draft)
@@ -102,7 +120,7 @@ async function openDesign(d){
   state.plate=null
   const {name,category,grid,reference,referenceOpacity,source,tags}=d
   setDraft({name,category,grid:grid.map(r=>r.slice()),reference,referenceOpacity,tags,source:d.id?'复制图纸':source||'原创',origin:d.id,createdAt:Date.now()})
-  go('studio',{edit:true});return true
+  go('studio',{edit:true,panel:photo||Math.max(d.grid.length,d.grid[0].length)>48});return true
 }
 // 0 号是深色豆，只有空格不计数。
 function needs(d){
@@ -160,8 +178,9 @@ function finish(d){
   state.completed=(state.completed??state.pieces.length)+1;state.plate=null;state.pieces.unshift(p);daily().made++;save()
   sound('done');go('gallery',{id:p.id,fresh:true})
 }
-const pages={island:mountIsland,studio:mountEditor,shop:mountShop,sorter:mountSorter,press:mountPress,plaza:mountPlaza,gallery:mountGallery}
-const titles={studio:'创作工坊',shop:'材料商店',sorter:'拼豆工坊',press:'热压定型机',plaza:'花园广场',gallery:'我的作品'}
+const pages={island:mountIsland,studio:mountEditor,shop:mountShop,sorter:mountSorter,press:mountPress,plaza:mountPlaza,gallery:mountGallery,
+  pets:(root,api)=>mountOuting(root,api,'pets'),playground:(root,api)=>mountOuting(root,api,'playground')}
+const titles={studio:'创作工坊',shop:'材料商店',sorter:'拼豆工坊',press:'热压定型机',plaza:'水上乐园',gallery:'我的作品',pets:'萌宠屋',playground:'游乐场'}
 const purse=()=>`<button class="btn purse" aria-label="金币与每日任务"><i>${icon('star',16)}</i><b data-money>${state.coins}</b>${icon('plus',16)}</button>`
 const voice=()=>`<button class="btn circle volume" aria-label="${state.muted?'开启音效':'关闭音效'}">${icon(state.muted?'mute':'sound')}</button>`
 // 所有页面共用一个顶部操作区，切换前释放旧页面动画。
@@ -173,8 +192,9 @@ function go(name='island',params={}){
   const inside=['studio','shop','sorter','press'].includes(name)&&!params.panel
   app.innerHTML=inside?'<div class="roomStage"></div>':name==='island'?'<div class="world"></div>':`<header class="topbar"><button class="btn back">${icon('home')}<span>回小岛</span></button><h1>${titles[name]}</h1><aside>${purse()}${voice()}</aside></header><div class="work"></div>`
   if(name!=='island'&&!inside){
-    if(params.panel&&!params.fallback)$('.back').innerHTML=icon('arrowLeft')+'<span>回房间</span>'
-    $('.back').onclick=()=>params.panel&&!params.fallback?go(name,{inside:true}):go()
+    const back=params.from
+    if(params.panel&&!params.fallback)$('.back').innerHTML=icon('arrowLeft')+'<span>回'+(titles[back]||'房间')+'</span>'
+    $('.back').onclick=()=>back?go(back):params.panel&&!params.fallback?go(name,{inside:true}):go()
   }
   cleanup=inside?mountRoom(app.lastElementChild,api,name,params):pages[name](app.lastElementChild,api,params)
   const coins=$('.purse'),v=$('.volume')

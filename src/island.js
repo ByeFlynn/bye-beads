@@ -1,3 +1,4 @@
+import north from '../assets/north.webp'
 import {cameraSetup,stage} from './roam.js'
 import {fleet,traveller,stops,nodes} from './routes.js'
 import bay from '../assets/bay.webp'
@@ -7,10 +8,12 @@ import './island.css'
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const zones=[
   ['shop','shop','#ec9752',[-5.03,4.59,3.74],[-5.03,4.59,1.39],.115,.15],
-  ['sorter','robot','#5097d6',[5.85,4.66,3.51],[5.86,4.66,1.38],.119,.146],
+  ['sorter','robot','#369c9f',[6.25,5.69,4.05],[5.86,4.66,1.38],.119,.146],
   ['studio','pencil','#f46764',[-7.38,-4.06,4.72],[-6.5,-4.98,1.7],.109,.17],
   ['press','flame','#e78846',[4.53,-5.68,3.95],[5.57,-5.88,1.37],.105,.145],
-  ['plaza','flower','#43b58f',[0,1.52,1.45],[0,0,0],.084,.083]
+  ['plaza','waves','#239bd4',[0,1.58,1.467],[0,0,.234],.078,.087],
+  ['pets','paw','#ec758a',[-11.431,11.282,1.64],[-14.92,12.02,1.06],.117,.132],
+  ['playground','castle','#956acb',[10.14,14.124,1.512],[13.942,14.55,1.25],.117,.132]
 ]
 const npcs=[[-4.56,.78,.6],[3.55,-7.75,.79],[6.134,.703,.59]]
 const hints=['去左下角的创作工坊，选张喜欢的图纸吧！','现实里熨烫拼豆，要请家长帮忙哦。','背包里缺少的颜色，可以去材料商店免费补齐。']
@@ -29,7 +32,7 @@ export function mountIsland(root,api,{delivery}={}){
   const nav=(id,ico,text)=>`<button class="btn" data-go="${id}">${icon(ico,23)}${text}</button>`
   root.innerHTML=`
   <div class="sky" style="background-image:url('${api.islandImage}')"></div>
-  <div class="pan"><div class="land"><img alt="有彩虹拱门、粉色环岛路与四座建筑的拼豆小岛"></div>
+  <div class="pan"><div class="land"><img alt="四间工坊围着水上乐园，两座木桥分别连接萌宠屋和游乐场"></div>
   <div class="sunveil"></div>
   <div class="actors">${['小向导','樱桃号 · 物料车','薄荷号 · 底板车'].map((label,i)=>`<button class="actor actor-${i}" aria-label="${label}" data-car="${i}"><span></span></button>`).join('')}</div>
   <div class="signs">${zones.map(([id,ico,color])=>`<button data-go="${id}" class="pin p-${id}" style="--tone:${color}"><i>${icon(ico,21)}</i>${titles[id]}</button>`).join('')}</div>
@@ -47,7 +50,7 @@ export function mountIsland(root,api,{delivery}={}){
   <div class="iris"></div><div class="dispatch" hidden><span>${icon('truck',25)}<b></b></span><button data-act="faster" class="btn tiny">快进</button><button data-act="skip" class="btn tiny">跳过动画 ${icon('arrowRight',16)}</button></div>
   `
   const land=q('.land'),pan=q('.pan'),actors=[...root.querySelectorAll('.actor')],signs=[...root.querySelectorAll('.pin')],pop=q('.popover'),status=q('.dispatch')
-  q('.por img').src=api.avatarImage;q('.land img').src=bay
+  q('.por img').src=api.avatarImage;q('.land img').src=north
   actors.forEach(el=>el.firstElementChild.style.backgroundImage='url("'+sprites+'")')
   root.dataset.theme=state.theme
   if(flight===0)root.classList.add('inClouds','waking')
@@ -57,6 +60,12 @@ export function mountIsland(root,api,{delivery}={}){
   function layout(){
     W=root.clientWidth;H=root.clientHeight
     const base=Math.max(W,H*1.5,Math.min(W*1.095,H*1.86))
+    // 全景为两座桥对面的小岛留出空间，旧贴图仍按原始镜头坐标采样。
+    {
+      const spread=roam?Math.min(1.58,Math.max(1.17,W/H*.661)):1.17
+      camera.zoom=1/spread
+      camera.setViewOffset(1.5,1,0,-.058,1.5,1)
+    }
     w=base*scale;h=w/1.5
     dx=clamp(dx,-(w-W)/2,(w-W)/2)
     dy=clamp(dy,-(h-H)/2,(h-H)/2)
@@ -65,7 +74,8 @@ export function mountIsland(root,api,{delivery}={}){
     const used=[]
     for(let i=0;i<zones.length;i++){
       const [x,y]=screen(zones[i][3]),el=signs[i]
-      const portrait=H>W*1.12&&scale<1.08
+      const outer=zones[i][0]==='pets'||zones[i][0]==='playground'
+      const portrait=(H>W*1.12||outer&&H>W*.8)&&scale<1.08
       const margin=W<700?65:76,off=x<margin||x>W-margin
       const top=H<480?40:64
       el.style.left=clamp(x,margin,W-margin)+'px'
@@ -73,6 +83,11 @@ export function mountIsland(root,api,{delivery}={}){
       el.classList.toggle('offLeft',portrait&&x<margin)
       el.classList.toggle('offRight',portrait&&x>W-margin)
       el.hidden=!!delivery||!!entry||!labels||(!portrait&&off)||y>H-34||y<-(h*.13)||portrait&&Math.abs(x-W/2)>w*.395
+      if(outer&&!orbit&&scale<1.08){
+        el.hidden=!!delivery||!!entry||!labels
+        el.style.top=(off?Math.min(107,H*.135):Math.max(y,H<500?72:125))+'px'
+        continue
+      }
       // 环看时建筑前后会相交，离得过近的标记上下错开，给右边的缩放键让路。
       if(orbit&&!el.hidden){
         const radius=W<690?57:68
@@ -251,9 +266,11 @@ export function mountIsland(root,api,{delivery}={}){
   // 等模型和贴图都准备好再推出画面。
   async function prepare(){
     try{
-      const view=await stage(q('.land img'))
+      const still=new Image()
+      still.src=bay
+      const view=await stage(still)
       if(!active)return
-      roam=view;pan.insertBefore(view.canvas,land.nextSibling)
+      roam=view;dirty=true;pan.insertBefore(view.canvas,land.nextSibling)
       view.canvas.className='modelView';root.classList.add('real3d')
     }catch(error){
       console.error(error)
@@ -321,7 +338,7 @@ export function mountIsland(root,api,{delivery}={}){
       case 'start':visit('studio',true,state.draft?{continueDraft:true}:{});break
       case 'bag':visit('shop',true,{bag:true});break
       case 'task':go('plaza',{tab:'daily'});break
-      case 'shortcuts':menu('快捷传送',`<div class="popgrid">${zones.map(([id,ico])=>nav(id,ico,titles[id])).join('')}${nav('gallery','image','我的作品')}</div><p>点建筑时沿路走，点路牌直接进门。</p>`);break
+      case 'shortcuts':menu('快捷传送',`<div class="popgrid">${zones.map(([id,ico])=>nav(id,ico,titles[id])).join('')}${nav('gallery','image','我的作品')}</div><p>点路牌可直接到达，也可以沿粉色小路散步。</p>`);break
       case 'time':menu('小岛时光',`<div class="times">${['暖阳','黄昏','星光'].map((label,i)=>`<button class="btn ${i===state.theme?'mint':''}" data-time="${i}">${label}</button>`).join('')}</div><p>完成第 1、2 件作品，分别解锁黄昏和星光。</p><button class="btn mint" data-act="fly">${icon('play')}重看云海开场</button>`);break
       case 'profile':{
         const name=await api.ask('岛主名片','给自己起个小昵称，不用真实姓名。','保存',state.player)

@@ -1,6 +1,6 @@
 /* 操作条浮在画布上，空白处可以直接点桌面。 */
 .dk-ui{position:absolute;inset:0;pointer-events:none;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 8px max(10px,env(safe-area-inset-bottom));color:#603922;gap:5px}
-.dk-control,.dk-tray{pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:5px;max-width:100%;border:2px solid #fffdf5;background:#fff8e9;box-shadow:0 3px 0 #e2b583,0 7px 14px #8a452342;padding:5px;border-radius:24px}
+.dk-control,.dk-tray,.dk-zoom{pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:5px;max-width:100%;border:2px solid #fffdf5;background:#fff8e9;box-shadow:0 3px 0 #e2b583,0 7px 14px #8a452342;padding:5px;border-radius:24px}
 .dk-ui button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;min-height:35px;line-height:1.1;padding:0 11px;border-radius:20px;color:#6e442b;font-size:14px;font-weight:800;transition:background .12s,transform .12s}
 .dk-ui button:active:not(:disabled){transform:scale(.95)}
 .dk-ui button:focus-visible{outline-offset:-2px}
@@ -10,7 +10,7 @@
 .dk-status{display:flex;flex-direction:column;padding:0 10px;border-inline:1px solid #ead0b1;line-height:1.25;text-align:center}
 .dk-status b{max-width:112px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .dk-status small{font-size:11px;color:#a36c44;white-space:nowrap}
-.dk-tray{width:min(754px,100%);padding:0 5px;gap:2px}
+.dk-tray{width:min(930px,100%);padding:0 5px;gap:2px}
 .dk-tray .dk-prev,.dk-tray .dk-next{background:#f9e7cc;width:32px;padding:0;min-height:32px}
 .dk-palette{display:flex;flex:1;min-width:0;gap:2px;overflow:auto hidden;overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:none;padding:4px;align-items:center}
 .dk-palette::-webkit-scrollbar{display:none}
@@ -22,11 +22,11 @@
   .dk-control button:hover:not(:disabled){filter:brightness(.95);background-color:#ffebcd}
   .dk-palette .dk-bead:hover::before{inset:1.5px}
 }
-@media (max-width:810px){
+@media (max-width:940px){
   .dk-status{display:none}
   .dk-ui .dk-control button{padding:0 8px;font-size:13px}
 }
-@media (max-width:620px){
+@media (max-width:710px){
   .dk-control{gap:2px;width:100%;justify-content:space-between;border-radius:20px}
   .dk-ui .dk-control button{padding:0 5px;font-size:12px;gap:2px;min-height:39px;flex:1;flex-direction:column}
   .dk-control [data-dk=tools],.dk-control [data-dk=send],.dk-control [data-dk=exit]{flex:1.5!important;border-radius:14px}
@@ -58,3 +58,45 @@
   .dk-ui .dk-control button{width:32px}
   .dk-ui .dk-control span{display:none}
 }
+/* 左侧放视图操作，给画面中心留出连续的落豆区域。 */
+.dk-zoom{position:absolute;top:50%;left:max(16px,env(safe-area-inset-left));transform:translateY(-50%);flex-direction:column;gap:2px;padding:4px}
+.dk-ui .dk-zoom button{padding:0;width:45px;height:40px}
+.dk-ui .dk-zoom [data-dk=fit]{font-size:12px;color:#93634a;background:#f6e8d6;min-height:29px;height:29px}
+.dk-ui .dk-zoom [data-dk=photo]{background:#efdfef;color:#984f86}
+.dk-zoom span{display:none}
+.dk-zoom [aria-pressed=true]{background:#47b599;color:white}
+.dk-zoom [data-dk=pan]{color:#2a846f}
+.dk-zoom [data-dk=pan][aria-pressed=true]{color:white}
+.dk-tray{background:linear-gradient(#ffedcb,#ffdcad);border:3px solid #fff6e2}
+.dk-color-info{display:flex;align-items:center;gap:6px;font-size:13px;padding:0 8px 0 5px;white-space:nowrap}
+.dk-color-info::before{content:"";background:var(--dk-picked);width:18px;height:18px;border:2px solid white;box-shadow:0 1px 3px #70341855;border-radius:50%}
+.dk-palette{background:#edc18e65;border-radius:21px;box-shadow:inset 0 2px 4px #8e532c31}
+.dk-control [aria-pressed=true]{background:#ffd3a9;box-shadow:inset 0 2px 2px #bb734735}
+.dk-control [data-dk=tools]{background:#cbf2e2}
+.dk-control [data-dk=sample]{color:#7263a3}
+.dk-control [data-dk=sample][aria-pressed=true]{background:#e9d9fc}
+.dk-control [data-dk=send]{background:linear-gradient(#ff9472,#f26a55)}
+.dk-tray .dk-prev,.dk-tray .dk-next{background:#fffbef;box-shadow:0 2px #d09c64}
+@media(max-width:710px){
+  .dk-ui .dk-control button{padding:0 3px;border-radius:14px}
+  .dk-control [data-dk=send] span{font-size:0}
+  .dk-control [data-dk=send] span:after{content:"去拼豆";font-size:12px}
+  .dk-ui .dk-zoom{left:50%;transform:translateX(-50%);top:65px;flex-direction:row;padding:2px}
+  .dk-ui .dk-zoom button{width:37px;min-height:32px;height:32px}
+  .dk-ui .dk-zoom [data-dk=fit]{width:49px}
+  .dk-color-info{gap:4px;padding:0 5px 0 2px;font-size:12px}
+}
+@media(max-width:385px){.dk-ui .dk-control button{font-size:11px}.dk-color-info:before{display:none}}
+@media(max-width:350px){.dk-control [data-dk=exit] span,.dk-control [data-dk=tools] span{font-size:0}.dk-control [data-dk=exit] span:after{content:"离开";font-size:11px}.dk-control [data-dk=tools] span:after{content:"工具";font-size:11px}}
+@media(max-height:640px) and (min-aspect-ratio:1/1),(max-height:580px) and (min-aspect-ratio:4/5){
+  .dk-ui .dk-zoom{inset:auto auto 9px 50%;transform:translateX(-50%);flex-direction:row;padding:2px}
+  .dk-ui .dk-zoom button{width:37px;height:31px;min-height:28px}
+  .dk-ui .dk-zoom [data-dk=fit]{width:45px}
+  .dk-color-info{padding:0;font-size:11px;gap:3px}
+  .dk-color-info:before{display:none}
+}
+@media(max-height:395px) and (min-aspect-ratio:4/5){
+  .dk-ui .dk-control{gap:2px}
+  .dk-ui .dk-control button{min-height:28px;padding:4px;font-size:12px}
+}
+@media(max-height:540px) and (max-width:440px){.dk-ui .dk-zoom{gap:0}.dk-ui .dk-zoom button{width:28px;min-height:28px}}

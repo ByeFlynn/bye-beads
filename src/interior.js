@@ -88,6 +88,36 @@ function carpentry(){
     m.rotation.set(PI/2,0,side===-1?0:PI,'ZYX')
     m.position.set(x,y,z);p.add(m);used.add(g)
   }
+  // 用同一条细圆绳串起小灯和三角布旗。
+  function cord(p,c,points,r){
+    const g=new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a))),22,r,6,false)
+    add(p,g,c,0,0,0);g.dispose()
+  }
+  function banner(p,c,x,y,z,angle){
+    const g=shape('三角小旗',()=>{
+      const flag=new T.Shape()
+      flag.moveTo(-.178,0);flag.lineTo(.178,0)
+      flag.lineTo(.022,-.244);flag.quadraticCurveTo(0,-.272,-.022,-.244);flag.closePath()
+      return new T.ExtrudeGeometry(flag,{depth:.016,bevelSegments:2,bevelThickness:.006,bevelSize:.006})
+    })
+    add(p,g,c,x,y,z,1,1,1,PI/2,angle)
+  }
+  // 小灯的暖光只在灯泡周围衰减，避免给每一颗灯都单独加点光源。
+  let glow
+  function halo(p,x,y,z,size){
+    if(!glow){
+      const map=picture(96,96,ctx=>{
+        const radial=ctx.createRadialGradient(48,48,0,48,48,48)
+        radial.addColorStop(0,'#FFF2A9');radial.addColorStop(.28,'#FFD88883')
+        radial.addColorStop(.58,'#FFBC5633');radial.addColorStop(1,'#FFAA3200')
+        ctx.fillStyle=radial;ctx.fillRect(0,0,96,96)
+      }).map
+      glow=new T.SpriteMaterial({map,depthWrite:false,transparent:true,blending:T.AdditiveBlending,opacity:.56})
+      used.add(glow)
+    }
+    const sprite=new T.Sprite(glow)
+    sprite.position.set(x,y,z);sprite.scale.setScalar(size);p.add(sprite)
+  }
   // 合并静态几何，墙、顶不向室内投射整块黑影。
   function seal(){
     for(const [parent,entries] of groups)entries.forEach((b,index)=>{
@@ -104,7 +134,7 @@ function carpentry(){
   }
   // 只有临时布景拥有的资源在离开房间时释放。
   function dispose(){for(const o of used)o.dispose();used.clear()}
-  return {box,ball,bead,arch,picture,card,seal,dispose}
+  return {box,ball,bead,arch,picture,card,cord,banner,halo,seal,dispose}
 }
 
 // 晴空、云层和远山延伸到门外，开着门从里面回望也能看见小岛。
@@ -118,6 +148,13 @@ function view(ctx,w,h){
     ctx.beginPath();ctx.arc(i*w/20,y+sin(i*.78)*.095*h,h*(.08+.042*sin(6.7*i+j)),0,turn);ctx.fill()
   }
   ctx.fillStyle='#90C977';ctx.fillRect(0,h*.9,w,h*.1)
+  ctx.fillStyle='#FFEDA8';ctx.beginPath();ctx.arc(w*.69,h*.264,h*.093,0,turn);ctx.fill()
+  ctx.strokeStyle='#598EA2';ctx.lineCap='round';ctx.lineWidth=w*.008
+  for(const [x,y] of [[.39,.275],[.53,.189]]){
+    ctx.beginPath();ctx.moveTo((x-.062)*w,(y-.025)*h)
+    ctx.quadraticCurveTo((x-.017)*w,(y-.028)*h,x*w,y*h)
+    ctx.quadraticCurveTo((x+.013)*w,(y-.031)*h,(x+.054)*w,(y-.038)*h);ctx.stroke()
+  }
 }
 
 // 门口的半圆窗用同一片透光玻璃，窗框和横档是独立实体。
@@ -214,6 +251,7 @@ function lantern(k,p,x,y,z,side){
   for(const i of [-1,1])for(const j of [-1,1])box(p,'#C78239',x+.113*i,d+.101*j,z-.037,.021,.022,.341,.007)
   box(p,oak,x,d,z-.225,.287,.258,.063,.019)
   ball(p,brass,x,d,z-.293,.046,.046,.059)
+  k.halo(p,x,d+side*.145,z-.05,1.15)
 }
 
 // 半圆窗台上种一小排叶子和糖果色花朵。
@@ -275,6 +313,35 @@ function enclosure(k,root,ceiling,id,style){
   box(ceiling,butter,0,0,5.389,.239,7.85,.194,.025)
 }
 
+// 吊带挂在横梁下方。两段垂弧在中间收束，避开正对入口的铭牌。
+function garland(k,p,id,style){
+  const shop=id==='shop',studio=id==='studio'
+  const y=studio?3.32:shop?3.29:3.13
+  const h=studio?5.092:5.067
+  const colors=[style[2],'#FFB651','#70CFB6','#FF9487','#76B6DD','#F79DB0']
+  for(const s of [-1,1]){
+    const from=studio||shop?0:.177,span=4.674-from
+    const depth=studio?.51:shop?.39:.575
+    const arc=u=>[s*(from+span*u),y-.112*sin(PI*u),h-depth*sin(PI*u)-(studio?.489*u:0)]
+    k.cord(p,oak,Array.from({length:13},(_,j)=>arc(j/12)),.017)
+    for(let i=1;i<=13;i++){
+      const u=i/14,[x,b,z]=arc(u),slope=s*(depth*PI*cos(PI*u)+(studio?.489:0))/span
+      if(i%2){
+        const c=colors[(Math.floor(i/2)+(s<0?3:0))%colors.length]
+        k.banner(p,c,x,b,z-.01,slope)
+        k.ball(p,milk,x-.087*slope,b-.032,z-.096,.025,.009,.025,0,true)
+      }else{
+        k.box(p,oak,x,b,z-.045,.047,.048,.079,.014)
+        k.ball(p,'#FFF2AF',x,b,z-.126,.059,.06,.078,0,true)
+        k.halo(p,x,b-.079,z-.126,.505)
+      }
+    }
+    k.ball(p,honey,s*(from+span),y,h-(studio?.489:0),.071)
+  }
+  if(studio)for(const s of [-1,1])k.halo(p,s*2.148,2.342,3.241,.97)
+  if(shop)for(const s of [-1,1])k.halo(p,s*3.664,1.364,3.336,1.179)
+}
+
 // 门外和屋内都做压条、灯和小窗，门扇向外推，不占进屋通道。
 export function createInterior(id,api){
   const k=carpentry(),{box,ball,arch,card,picture}=k
@@ -283,6 +350,7 @@ export function createInterior(id,api){
   root.name=title+' · 四面围合';ceiling.name='屋顶与顶棚';porch.name='门廊与外景'
   root.add(ceiling,porch)
   enclosure(k,root,ceiling,id,style)
+  garland(k,root,id,style)
   const nameplate=lettering(k,title),sideGlass=picture(360,410,windowView),transom=picture(280,405,glass)
   const doorY=-3.94
   // 超宽屏在前廊能看到门面两侧，额外延伸墙体以覆盖画幅。
@@ -333,10 +401,16 @@ export function createInterior(id,api){
     box(p,oak,0,y+side*.049,3.716,3.699,.273,.13,.035)
     box(p,butter,0,y+side*.129,3.714,3.563,.197,.102,.039)
     for(const s of [-1,1])box(p,oak,s*.909,y+side*.092,4.484,.088,.086,.532,.026)
-    box(p,tone,0,y+side*.171,4.079,3.011,.193,.766,.095)
-    box(p,butter,0,y+side*.234,4.083,2.809,.147,.616,.069)
+    box(p,tone,0,y+side*.171,4.079,3.011,.193,.766,.151)
+    box(p,butter,0,y+side*.234,4.083,2.849,.147,.642,.119)
     card(p,nameplate,0,y+side*.31,4.087,2.387,.481,side)
-    for(const s of [-1,1])ball(p,honey,1.253*s,y+side*.307,4.089,.06,.032,.06)
+    for(const s of [-1,1]){
+      for(let j=0;j<5;j++){
+        const a=j*turn/5
+        ball(p,base,1.254*s+.067*cos(a),y+side*.312,4.089+.067*sin(a),.05,.036,.052)
+      }
+      ball(p,brass,1.254*s,y+side*.355,4.089,.045,.025,.045)
+    }
     box(p,honey,0,y,4.77,10.185,.29,.19,.039)
   }
   // 条纹檐篷和圆角踏步延伸到镜头外，开门前整屏都是有质感的前廊。
